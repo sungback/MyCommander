@@ -231,3 +231,41 @@ fn compare_directories_reports_left_newer() {
     fs::remove_dir_all(left).expect("cleanup");
     fs::remove_dir_all(right).expect("cleanup");
 }
+
+#[test]
+fn compare_directories_reports_different_when_modified_time_matches_but_size_differs() {
+    let left = unique_temp_dir("same_mtime_l");
+    let right = unique_temp_dir("same_mtime_r");
+    let modified = UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+
+    for (path, content) in [
+        (left.join("bigger_left.txt"), "longer content"),
+        (right.join("bigger_left.txt"), "short"),
+        (left.join("bigger_right.txt"), "short"),
+        (right.join("bigger_right.txt"), "longer content"),
+    ] {
+        fs::write(&path, content).expect("write file");
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(modified))
+            .expect("set modified time");
+    }
+
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let items = runtime
+        .block_on(compare_directories(
+            left.to_string_lossy().to_string(),
+            right.to_string_lossy().to_string(),
+            false,
+        ))
+        .expect("compare");
+
+    assert_eq!(items.len(), 2);
+    assert!(items
+        .iter()
+        .all(|item| item.status == SyncStatus::Different));
+
+    fs::remove_dir_all(left).expect("cleanup");
+    fs::remove_dir_all(right).expect("cleanup");
+}

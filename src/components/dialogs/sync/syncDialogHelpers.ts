@@ -86,6 +86,8 @@ export const getStatusColor = (status: SyncStatus): string => {
       return "text-yellow-400";
     case "RightNewer":
       return "text-orange-400";
+    case "Different":
+      return "text-red-400";
     case "Same":
       return "text-gray-400";
     default:
@@ -103,6 +105,8 @@ export const getStatusLabel = (status: SyncStatus): string => {
       return "Left Newer";
     case "RightNewer":
       return "Right Newer";
+    case "Different":
+      return "Different";
     case "Same":
       return "Same";
     default:

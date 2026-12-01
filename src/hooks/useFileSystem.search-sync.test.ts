@@ -196,7 +196,7 @@ describe('useFileSystem', () => {
 
     it('maps each backend sync status to the default direction', async () => {
       mockInvoke.mockResolvedValueOnce(
-        ['LeftOnly', 'RightOnly', 'LeftNewer', 'RightNewer', 'Same'].map(
+        ['LeftOnly', 'RightOnly', 'LeftNewer', 'RightNewer', 'Different', 'Same'].map(
           (status) => ({
             rel_path: `${status}.txt`,
             left_path: `/left/${status}.txt`,
@@ -215,6 +215,7 @@ describe('useFileSystem', () => {
         ['RightOnly', 'toLeft'],
         ['LeftNewer', 'toRight'],
         ['RightNewer', 'toLeft'],
+        ['Different', 'skip'],
         ['Same', 'skip'],
       ]);
     });

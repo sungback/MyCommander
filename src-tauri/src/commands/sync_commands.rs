@@ -12,6 +12,7 @@ pub enum SyncStatus {
     RightOnly,
     LeftNewer,
     RightNewer,
+    Different,
     Same,
 }
 
@@ -158,23 +159,14 @@ pub async fn compare_directories(
             }
 
             // File exists in both directories
-            let status = if left_info.last_modified == right_info.last_modified
-                && left_info.size == right_info.size
-            {
-                SyncStatus::Same
-            } else {
-                match (left_info.last_modified, right_info.last_modified) {
-                    (Some(l_time), Some(r_time)) => {
-                        if l_time > r_time {
-                            SyncStatus::LeftNewer
-                        } else {
-                            SyncStatus::RightNewer
-                        }
-                    }
-                    (Some(_), None) => SyncStatus::LeftNewer,
-                    (None, Some(_)) => SyncStatus::RightNewer,
-                    (None, None) => SyncStatus::Same,
-                }
+            let status = match (left_info.last_modified, right_info.last_modified) {
+                (Some(l_time), Some(r_time)) if l_time > r_time => SyncStatus::LeftNewer,
+                (Some(l_time), Some(r_time)) if l_time < r_time => SyncStatus::RightNewer,
+                (Some(_), None) => SyncStatus::LeftNewer,
+                (None, Some(_)) => SyncStatus::RightNewer,
+                // 수정 시간이 같으면(둘 다 알 수 없는 경우 포함) 어느 쪽이 최신인지 정할 수 없다.
+                _ if left_info.size == right_info.size => SyncStatus::Same,
+                _ => SyncStatus::Different,
             };
 
             result.push(SyncItem {

@@ -74,6 +74,7 @@ describe("syncDialogHelpers", () => {
     expect(getStatusLabel("RightOnly")).toBe("Right Only");
     expect(getStatusLabel("LeftNewer")).toBe("Left Newer");
     expect(getStatusLabel("RightNewer")).toBe("Right Newer");
+    expect(getStatusLabel("Different")).toBe("Different");
   });
 
   it("passes through unknown status in getStatusLabel", () => {
@@ -86,6 +87,7 @@ describe("syncDialogHelpers", () => {
     expect(getStatusColor("RightOnly")).toBe("text-green-400");
     expect(getStatusColor("LeftNewer")).toBe("text-yellow-400");
     expect(getStatusColor("RightNewer")).toBe("text-orange-400");
+    expect(getStatusColor("Different")).toBe("text-red-400");
     expect(getStatusColor("Same")).toBe("text-gray-400");
   });
 

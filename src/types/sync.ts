@@ -1,4 +1,4 @@
-export type SyncStatus = "LeftOnly" | "RightOnly" | "LeftNewer" | "RightNewer" | "Same";
+export type SyncStatus = "LeftOnly" | "RightOnly" | "LeftNewer" | "RightNewer" | "Different" | "Same";
 export type SyncDirection = "toRight" | "toLeft" | "skip";
 export type SyncEntryKind = "file" | "directory";
 

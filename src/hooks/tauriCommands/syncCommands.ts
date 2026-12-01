@@ -24,6 +24,8 @@ export const syncCommands = {
         case "RightOnly":
         case "RightNewer":
           return "toLeft";
+        // 최신 쪽을 알 수 없으므로 사용자가 방향을 고른다.
+        case "Different":
         default:
           return "skip";
       }

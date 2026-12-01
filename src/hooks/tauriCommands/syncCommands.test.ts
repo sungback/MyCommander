@@ -66,6 +66,12 @@ describe("syncCommands", () => {
       expect(result[0].direction).toBe("toLeft");
     });
 
+    it("Different → direction: skip", async () => {
+      mockInvoke.mockResolvedValue([makeRawItem("Different")]);
+      const result = await syncCommands.compareDirectories("/left", "/right");
+      expect(result[0].direction).toBe("skip");
+    });
+
     it("Identical → direction: skip", async () => {
       mockInvoke.mockResolvedValue([makeRawItem("Identical")]);
       const result = await syncCommands.compareDirectories("/left", "/right");
