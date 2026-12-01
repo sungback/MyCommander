@@ -6,8 +6,9 @@ import { useFileSystem } from "../../../hooks/useFileSystem";
 import type { SyncDirection } from "../../../types/sync";
 import { Loader2 } from "lucide-react";
 import {
+  canSyncItem,
+  getItemStatusLabel,
   getStatusColor,
-  getStatusLabel,
 } from "./syncDialogHelpers";
 import { useSyncDialogState } from "./useSyncDialogState";
 
@@ -33,7 +34,6 @@ export const SyncDialog: React.FC = () => {
     handleStartAnalysis,
     handleUpdateDirection,
     handleSelectAll,
-    handleExcludeSame,
     handleSelectDifferences,
     handleExecuteSync,
     handleBack,
@@ -149,12 +149,6 @@ export const SyncDialog: React.FC = () => {
                         All ←
                       </button>
                       <button
-                        onClick={handleExcludeSame}
-                        className="px-3 py-1 text-xs bg-bg-secondary hover:bg-bg-hover rounded border border-border-color transition-colors"
-                      >
-                        Exclude Same
-                      </button>
-                      <button
                         onClick={handleSelectDifferences}
                         className="px-3 py-1 text-xs bg-bg-secondary hover:bg-bg-hover rounded border border-border-color transition-colors"
                       >
@@ -180,10 +174,10 @@ export const SyncDialog: React.FC = () => {
                               {item.relPath}
                             </div>
                             <div className={`px-2 py-1.5 ${getStatusColor(item.status)}`} role="cell">
-                              {getStatusLabel(item.status)}
+                              {getItemStatusLabel(item)}
                             </div>
                             <div className="px-2 py-1.5 col-span-2" role="cell">
-                              {item.status === "Same" ? (
+                              {!canSyncItem(item) ? (
                                 <span className="text-text-secondary">skip</span>
                               ) : (
                                 <select

@@ -137,6 +137,29 @@ describe("SyncDialog", () => {
     });
   });
 
+  it("offers no sync direction for a file/folder mismatch", async () => {
+    mockCompareDirectories.mockResolvedValue([
+      {
+        relPath: "x",
+        leftPath: "/left/x",
+        rightPath: "/right/x",
+        leftKind: "file",
+        rightKind: "directory",
+        status: "Different",
+        direction: "skip",
+      },
+    ]);
+
+    render(<SyncDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    await screen.findByText("Found 1 item(s) to compare");
+    fireEvent.click(screen.getByRole("button", { name: "All →" }));
+
+    expect(screen.getByText("Type Mismatch")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Synchronize" })).toBeDisabled();
+  });
+
   describe("Select in Panels", () => {
     const differences = [
       {

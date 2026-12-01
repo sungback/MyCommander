@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SyncItem } from "../../../types/sync";
 import {
-  excludeSameSyncItems,
   formatSyncExecutionFailures,
   getDifferingTopLevelNames,
   getPanelAccessPath,
@@ -59,10 +58,18 @@ describe("syncDialogHelpers", () => {
       { ...syncItems[0], direction: "toLeft" },
       syncItems[1],
     ]);
-    expect(excludeSameSyncItems(syncItems)).toEqual([
-      syncItems[0],
-      { ...syncItems[1], direction: "skip" },
-    ]);
+  });
+
+  it("leaves Same and file/folder mismatch items skipped when selecting all", () => {
+    const same: SyncItem = { ...syncItems[0], status: "Same", direction: "skip" };
+    const mismatch: SyncItem = {
+      ...syncItems[0],
+      rightKind: "directory",
+      status: "Different",
+      direction: "skip",
+    };
+
+    expect(selectAllPendingSyncItems([same, mismatch], "toRight")).toEqual([same, mismatch]);
   });
 
   it("formats status labels", () => {

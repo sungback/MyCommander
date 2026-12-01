@@ -169,6 +169,20 @@ describe("buildSyncExecutionOperations", () => {
     expect(result).toHaveLength(2);
   });
 
+  it.each([
+    ["toRight", "file", "directory"],
+    ["toLeft", "file", "directory"],
+    ["toRight", "directory", "file"],
+    ["toLeft", "directory", "file"],
+  ] as const)("파일과 폴더가 엇갈린 항목은 %s 방향이어도 제외된다 (%s/%s)", (direction, leftKind, rightKind) => {
+    const result = buildSyncExecutionOperations(
+      [item({ direction, leftKind, rightKind, status: "Different" })],
+      LEFT,
+      RIGHT
+    );
+    expect(result).toHaveLength(0);
+  });
+
   it("빈 목록은 빈 결과를 반환한다", () => {
     const result = buildSyncExecutionOperations([], LEFT, RIGHT);
     expect(result).toHaveLength(0);

@@ -6,7 +6,6 @@ import { buildSyncExecutionOperations } from "../../../features/syncExecution";
 import { confirmTransferSpace } from "../../../features/transferSpaceCheck";
 import { showTransientToast } from "../../../store/toastStore";
 import {
-  excludeSameSyncItems,
   formatSyncExecutionFailures,
   getDifferingTopLevelNames,
   getPanelAccessPath,
@@ -131,10 +130,6 @@ export const useSyncDialogState = ({
     closeDialog();
   };
 
-  const handleExcludeSame = () => {
-    setSyncItems((current) => excludeSameSyncItems(current));
-  };
-
   const handleExecuteSync = async () => {
     const itemsToSync = syncItems.filter((item) => item.direction !== "skip");
     if (itemsToSync.length === 0) {
@@ -224,7 +219,6 @@ export const useSyncDialogState = ({
     handleStartAnalysis,
     handleUpdateDirection,
     handleSelectAll,
-    handleExcludeSame,
     handleSelectDifferences,
     handleExecuteSync,
     handleBack,

@@ -1,5 +1,6 @@
 import type { FileEntry } from "../../../types/file";
 import type { SyncDirection, SyncItem, SyncStatus } from "../../../types/sync";
+import { isKindMismatch } from "../../../features/syncExecution";
 import { getPanelAccessPath } from "../../../utils/panelPath";
 
 export { getPanelAccessPath };
@@ -28,6 +29,10 @@ export const formatSyncExecutionFailures = (
   return `${failures.length} ${itemLabel} failed to synchronize: ${failureDetails}${hiddenFailureSuffix}.`;
 };
 
+// 동기화 방향을 지정할 수 있는 항목인지 여부.
+export const canSyncItem = (item: SyncItem): boolean =>
+  item.status !== "Same" && !isKindMismatch(item);
+
 export const updateSyncItemDirection = (
   items: SyncItem[],
   index: number,
@@ -41,19 +46,11 @@ export const selectAllPendingSyncItems = (
   items: SyncItem[],
   targetDirection: Exclude<SyncDirection, "skip">
 ) =>
-  items.map((item) => ({
-    ...item,
-    direction: item.direction === "skip" ? targetDirection : item.direction,
-  }));
-
-export const excludeSameSyncItems = (items: SyncItem[]) =>
-  items.map((item) => ({
-    ...item,
-    direction:
-      item.status === "Same" && item.direction !== "skip"
-        ? "skip"
-        : item.direction,
-  }));
+  items.map((item) =>
+    item.direction === "skip" && canSyncItem(item)
+      ? { ...item, direction: targetDirection }
+      : item
+  );
 
 // 차이가 있는 항목(Same 제외)의 최상위 이름. 하위 폴더 안의 차이는 그 폴더 이름으로 모은다.
 export const getDifferingTopLevelNames = (items: SyncItem[]): Set<string> => {
@@ -75,6 +72,9 @@ export const pickPanelPathsByName = (files: FileEntry[], names: Set<string>): st
   files
     .filter((file) => file.name !== ".." && names.has(file.name.normalize("NFC")))
     .map((file) => file.path);
+
+export const getItemStatusLabel = (item: SyncItem): string =>
+  isKindMismatch(item) ? "Type Mismatch" : getStatusLabel(item.status);
 
 export const getStatusColor = (status: SyncStatus): string => {
   switch (status) {

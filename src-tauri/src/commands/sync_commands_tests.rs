@@ -269,3 +269,32 @@ fn compare_directories_reports_different_when_modified_time_matches_but_size_dif
     fs::remove_dir_all(left).expect("cleanup");
     fs::remove_dir_all(right).expect("cleanup");
 }
+
+#[test]
+fn compare_directories_reports_file_and_folder_with_same_path_as_different() {
+    let left = unique_temp_dir("kind_mismatch_l");
+    let right = unique_temp_dir("kind_mismatch_r");
+
+    fs::write(left.join("left_file"), "data").expect("write left file");
+    fs::create_dir_all(right.join("left_file")).expect("create right folder");
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    fs::create_dir_all(left.join("left_folder")).expect("create left folder");
+    fs::write(right.join("left_folder"), "data").expect("write right file");
+
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let items = runtime
+        .block_on(compare_directories(
+            left.to_string_lossy().to_string(),
+            right.to_string_lossy().to_string(),
+            false,
+        ))
+        .expect("compare");
+
+    assert_eq!(items.len(), 2);
+    assert!(items
+        .iter()
+        .all(|item| item.status == SyncStatus::Different));
+
+    fs::remove_dir_all(left).expect("cleanup");
+    fs::remove_dir_all(right).expect("cleanup");
+}

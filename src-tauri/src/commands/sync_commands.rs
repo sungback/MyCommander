@@ -160,6 +160,8 @@ pub async fn compare_directories(
 
             // File exists in both directories
             let status = match (left_info.last_modified, right_info.last_modified) {
+                // 파일과 폴더가 엇갈리면 수정 시간으로 방향을 정하지 않는다.
+                _ if left_info.kind != right_info.kind => SyncStatus::Different,
                 (Some(l_time), Some(r_time)) if l_time > r_time => SyncStatus::LeftNewer,
                 (Some(l_time), Some(r_time)) if l_time < r_time => SyncStatus::RightNewer,
                 (Some(_), None) => SyncStatus::LeftNewer,
