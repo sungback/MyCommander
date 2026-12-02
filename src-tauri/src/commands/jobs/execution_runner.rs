@@ -1,3 +1,5 @@
+//! JobSubmission 종류별 실행기. 실제 파일 작업은 fs 모듈에 맡기고 결과(JobResult)만 구성한다.
+
 use super::super::super::fs as fs_api;
 use super::super::paths::{
     parent_directories, source_parent_and_target_directories, zip_directory_affected_directories,
@@ -16,6 +18,7 @@ struct JobExecutionContext<'a> {
 }
 
 impl JobExecutionContext<'_> {
+    // 진행률 콜백은 'static이어야 하므로 app·inner·job_id를 복제해 클로저로 옮긴다.
     fn progress_emitter(&self) -> impl Fn(fs_api::ProgressPayload) + Send + 'static {
         let progress_app = self.app.clone();
         let progress_inner = self.inner.clone();
@@ -84,6 +87,7 @@ async fn execute_delete_job(
     confirmed_path_count: Option<usize>,
     cancel_flag: Arc<AtomicBool>,
 ) -> Result<JobResult, String> {
+    // 큐를 거쳐도 직접 호출과 같은 영구 삭제 확인 규칙을 적용한다.
     let is_permanent = permanent.unwrap_or(false);
     if is_permanent {
         match confirmed_path_count {
@@ -153,6 +157,7 @@ async fn execute_zip_selection_job(
     })
 }
 
+/// 제출 종류에 맞는 실행기로 분기한다.
 pub(super) async fn execute_job(
     app: &AppHandle,
     inner: &Arc<Mutex<JobEngineInner>>,

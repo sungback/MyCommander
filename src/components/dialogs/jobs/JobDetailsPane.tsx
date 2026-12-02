@@ -1,3 +1,4 @@
+// 작업 센터에서 선택한 작업의 상태·진행·오류·결과 경로를 보여 주는 상세 창.
 import React from "react";
 import type { JobRecord } from "../../../types/job";
 import { formatDate } from "../../../utils/format";
@@ -8,6 +9,7 @@ interface JobDetailsPaneProps {
   onClearSelection: () => void;
 }
 
+/** 선택한 작업의 상세 정보. 결과 항목은 값이 있을 때만 표시한다. */
 export const JobDetailsPane: React.FC<JobDetailsPaneProps> = ({
   selectedJob,
   onClearSelection,

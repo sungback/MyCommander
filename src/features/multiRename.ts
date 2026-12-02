@@ -1,3 +1,4 @@
+// 일괄 이름 변경: 마스크([N] 이름, [E] 확장자, [C] 카운터)·찾기/바꾸기·대소문자로 미리보기를 만들고 충돌을 검사한다.
 import { FileEntry, FileType, PanelState } from "../types/file";
 import { joinPath } from "../utils/path";
 
@@ -11,6 +12,7 @@ export interface MultiRenameItem {
   lastModified?: number | null;
 }
 
+// 대화상자가 열린 시점의 스냅샷. siblingNames는 같은 폴더의 기존 이름 충돌 검사에 쓴다.
 export interface MultiRenameSession {
   panelId: PanelId;
   directoryPath: string;
@@ -52,6 +54,7 @@ export const defaultMultiRenameOptions: MultiRenameOptions = {
   counterPadding: 0,
 };
 
+// 선택이 없을 때 대상이 되는 커서 항목. ".." 상위 이동 항목은 제외한다.
 const getCursorCandidate = (panel: PanelState): FileEntry | null => {
   const cursorEntry = panel.files[panel.cursorIndex];
   if (!cursorEntry || cursorEntry.name === "..") {
@@ -61,6 +64,7 @@ const getCursorCandidate = (panel: PanelState): FileEntry | null => {
   return cursorEntry;
 };
 
+// 폴더, 점 없는 이름, 숨김 파일(.gitignore), 끝이 점인 이름은 확장자가 없는 것으로 본다.
 const splitNameExtension = (name: string, kind: FileType) => {
   if (kind === "directory") {
     return { baseName: name, extension: "" };
@@ -103,6 +107,7 @@ const applyCaseMode = (value: string, caseMode: MultiRenameCaseMode) => {
   }
 };
 
+// 음수 카운터는 부호를 앞에 두고 숫자 부분에만 0을 채운다.
 const formatCounter = (value: number, padding: number) => {
   const absValue = Math.abs(Math.trunc(value));
   const padded = absValue.toString().padStart(Math.max(0, Math.trunc(padding)), "0");
@@ -155,6 +160,7 @@ export const buildMultiRenameSession = (
   };
 };
 
+// 충돌 검사의 siblingNames에서는 이름이 바뀔 선택 항목을 뺀다(자기 자신과 충돌로 오판하지 않도록).
 export const buildMultiRenamePreview = (
   session: MultiRenameSession,
   options: MultiRenameOptions
@@ -202,6 +208,7 @@ export const buildMultiRenamePreview = (
   }, {});
 
   return previewRows.map((row) => {
+    // 오류는 우선순위 순으로 하나만 보고한다.
     let error: string | null = null;
 
     if (!row.newName.trim()) {
@@ -221,6 +228,7 @@ export const buildMultiRenamePreview = (
   });
 };
 
+// 이름이 바뀌고 오류 없는 행만 실제 변경 대상이다.
 export const getBatchRenameOperations = (previewRows: MultiRenamePreviewRow[]) =>
   previewRows
     .filter((row) => row.changed && row.error === null)

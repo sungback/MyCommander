@@ -1,3 +1,4 @@
+// 선택 파일의 체크섬을 계산(generate)하거나 체크섬 파일로 검증(verify)하는 대화상자. 계산은 백엔드 작업으로 돌고 진행 이벤트로 표시한다.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -39,6 +40,7 @@ const STATUS_CLASS: Record<ChecksumVerifyEntry["status"], string> = {
   error: "text-red-400",
 };
 
+// 백엔드 작업 id. 진행 이벤트와 취소 요청을 이 id로 구분한다.
 let jobCounter = 0;
 const nextJobId = () => `checksum-${Date.now()}-${jobCounter++}`;
 
@@ -86,6 +88,7 @@ const ProgressLine: React.FC<{ progress: ChecksumProgress | null }> = ({ progres
   );
 };
 
+/** 체크섬 생성·확인 대화상자. 모드는 dialogStore의 checksumMode로 정한다. */
 export const ChecksumDialog: React.FC = () => {
   const isOpen = useDialogStore((state) => state.openDialog === "checksum");
   const mode = useDialogStore((state) => state.checksumMode);
@@ -134,6 +137,7 @@ export const ChecksumDialog: React.FC = () => {
     };
   }, [fs, isOpen]);
 
+  // 실행 번호를 올려 늦게 도착하는 결과를 무시하고, 백엔드 작업도 취소한다.
   const cancelRunning = useCallback(() => {
     runTokenRef.current += 1;
     const jobId = jobIdRef.current;
@@ -167,6 +171,7 @@ export const ChecksumDialog: React.FC = () => {
         }
       } catch (runError) {
         const message = getErrorMessage(runError, "체크섬 확인에 실패했습니다.");
+        // 사용자가 취소한 경우는 오류로 보이지 않게 한다.
         if (token === runTokenRef.current && message !== CHECKSUM_CANCELLED_ERROR) {
           setError(message);
         }
@@ -239,6 +244,7 @@ export const ChecksumDialog: React.FC = () => {
     const opening = ++runTokenRef.current;
     void (async () => {
       const targets = getTargetPaths(panel);
+      // 체크섬 파일 하나만 선택돼 있으면 그대로 쓰고, 아니면 파일 선택창을 띄운다.
       let checksumPath: string | null =
         targets.length === 1 && isChecksumFileName(getBaseName(targets[0])) ? targets[0] : null;
       if (!checksumPath) {
@@ -256,6 +262,7 @@ export const ChecksumDialog: React.FC = () => {
           return;
         }
       }
+      // 선택창이 떠 있는 동안 대화상자가 닫혔다면 검증을 시작하지 않는다.
       if (opening !== runTokenRef.current) {
         return;
       }
@@ -314,6 +321,7 @@ export const ChecksumDialog: React.FC = () => {
   const isGenerate = mode === "generate";
   const hasResult = isGenerate ? results !== null : verifyEntries !== null;
   const submitLabel = isRunning ? "계산 중..." : hasResult || !isGenerate ? "닫기" : "계산";
+  // 생성 모드는 첫 확인에서 계산을 시작하고, 결과가 나온 뒤(또는 오류 시)에는 닫기로 동작한다.
   const handleSubmit = () => {
     if (isRunning) return;
     if (isGenerate && !hasResult && !error) {

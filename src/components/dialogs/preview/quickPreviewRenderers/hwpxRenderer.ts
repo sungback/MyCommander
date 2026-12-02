@@ -1,3 +1,4 @@
+// HWPX(zip+XML)의 Contents/section*.xml에서 hp:t 텍스트만 뽑아 섹션 카드로 보여 준다. 서식·표·이미지는 표시하지 않는다.
 import {
   buildPreviewHtmlDocument,
   escapeHtml,
@@ -13,6 +14,7 @@ export interface HwpxRendererOptions {
   convertFileSrcImpl?: (path: string) => string;
 }
 
+// 기본은 IPC 읽기. IPC가 실패하고 fetchImpl/convertFileSrcImpl이 주어진 경우에만 asset URL로 대체 읽기를 시도한다.
 const readBuffer = async (
   filePath: string,
   options: HwpxRendererOptions
@@ -34,6 +36,7 @@ const readBuffer = async (
   }
 };
 
+/** HWPX 파일을 섹션별 텍스트 카드 HTML 문서로 변환한다. */
 export const buildHwpxHtml = async (
   filePath: string,
   options: HwpxRendererOptions = {}
@@ -44,6 +47,7 @@ export const buildHwpxHtml = async (
   const buffer = await readBuffer(filePath, options);
   const zip = await JSZip.loadAsync(buffer);
 
+  // section10이 section2보다 앞서지 않도록 숫자 순으로 정렬한다.
   const sectionEntries = Object.keys(zip.files)
     .filter((name) => /^[Cc]ontents\/[Ss]ection\d+\.xml$/.test(name))
     .sort((a, b) => {
@@ -64,6 +68,7 @@ export const buildHwpxHtml = async (
       const paragraphs: string[] = [];
       const paragraphNodes = document.getElementsByTagName("hp:p");
 
+      // hp:p가 없는 변형 구조면 hp:t를 단락 단위로 직접 모은다(else 분기).
       if (paragraphNodes.length > 0) {
         for (let i = 0; i < paragraphNodes.length; i += 1) {
           const textNodes = paragraphNodes[i].getElementsByTagName("hp:t");

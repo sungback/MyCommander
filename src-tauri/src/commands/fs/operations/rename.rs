@@ -1,3 +1,5 @@
+//! 새 파일 만들기와 이름 바꾸기. 기존 항목을 덮어쓰지 않으며, 일괄 이름 바꾸기는 실패 시 되돌린다.
+
 use crate::commands::fs::shared::{validate_fs_path, validate_fs_paths};
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -7,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// 일괄 이름 바꾸기 한 건. 경로는 절대 경로여야 한다.
 pub(crate) struct BatchRenameOperation {
     pub(crate) old_path: String,
     pub(crate) new_path: String,
@@ -16,6 +19,7 @@ pub(crate) struct BatchRenameOperation {
 struct PreparedBatchRenameOperation {
     old_path: PathBuf,
     new_path: PathBuf,
+    // 이름을 서로 맞바꾸는 경우(a↔b)에도 충돌하지 않도록 거치는 중간 이름.
     temp_path: PathBuf,
 }
 
@@ -49,6 +53,7 @@ pub async fn apply_batch_rename(operations: Vec<BatchRenameOperation>) -> Result
         .map_err(|e| e.to_string())?
 }
 
+/// create_new로 열어 이미 있는 파일을 덮어쓰거나 잘라내지 않는다.
 fn create_new_file(path: &Path) -> Result<(), String> {
     OpenOptions::new()
         .write(true)
@@ -64,6 +69,7 @@ fn create_new_file(path: &Path) -> Result<(), String> {
         })
 }
 
+/// fs::rename은 대상이 있으면 덮어쓰므로 먼저 존재를 확인한다. symlink_metadata를 써서 깨진 링크도 존재로 본다.
 fn rename_file_without_overwrite(old_path: &Path, new_path: &Path) -> Result<(), String> {
     fs::symlink_metadata(old_path).map_err(|error| {
         if error.kind() == ErrorKind::NotFound {
@@ -73,6 +79,7 @@ fn rename_file_without_overwrite(old_path: &Path, new_path: &Path) -> Result<(),
         }
     })?;
 
+    // 대소문자만 바꾸는 이름은 대소문자를 구분하지 않는 파일시스템에서 대상이 이미 있는 것처럼 보이므로, 같은 항목이면 허용한다.
     let target_is_same_entry = match fs::symlink_metadata(new_path) {
         Ok(_) => {
             if !paths_refer_to_same_entry(old_path, new_path) {
@@ -98,6 +105,7 @@ fn rename_file_without_overwrite(old_path: &Path, new_path: &Path) -> Result<(),
     fs::rename(old_path, new_path).map_err(|e| e.to_string())
 }
 
+/// 임시 이름을 거쳐 두 단계로 바꾸고, 두 번째 단계가 실패하면 원래 이름으로 되돌린다.
 fn rename_same_entry_through_temporary_path(
     old_path: &Path,
     new_path: &Path,
@@ -125,6 +133,7 @@ fn paths_refer_to_same_entry(left: &Path, right: &Path) -> bool {
             .is_some_and(|(left, right)| left == right)
 }
 
+/// 검증 후 전부 임시 이름으로 옮기고 최종 이름으로 옮기는 두 단계로 처리한다. 어느 단계에서 실패해도 이미 옮긴 항목을 롤백한다.
 pub(crate) fn apply_batch_rename_operations(
     operations: Vec<BatchRenameOperation>,
 ) -> Result<(), String> {
@@ -161,6 +170,7 @@ pub(crate) fn apply_batch_rename_operations(
             ));
         }
 
+        // 대상이 이미 있어도 같은 일괄 작업에서 옮겨질 항목이면 허용한다.
         if new_path.exists() && !old_paths.contains(new_path) {
             return Err(format!(
                 "Target path already exists: {}",
@@ -227,18 +237,21 @@ fn get_temporary_rename_path(path: &Path, index: usize) -> Result<PathBuf, Strin
     ))
 }
 
+// 1단계 실패 시: 임시 이름으로 옮긴 항목을 원래 이름으로 되돌린다.
 fn rollback_temp_renames(operations: &[PreparedBatchRenameOperation]) {
     for operation in operations.iter().rev() {
         let _ = fs::rename(&operation.temp_path, &operation.old_path);
     }
 }
 
+// 2단계 실패 시: 이미 최종 이름이 된 항목을 원래 이름으로 되돌린다.
 fn rollback_target_renames(operations: &[PreparedBatchRenameOperation]) {
     for operation in operations.iter().rev() {
         let _ = fs::rename(&operation.new_path, &operation.old_path);
     }
 }
 
+// 2단계 실패 시: 아직 임시 이름에 남은 항목을 원래 이름으로 되돌린다.
 fn rollback_pending_temp_renames(operations: &[PreparedBatchRenameOperation]) {
     for operation in operations.iter().rev() {
         let _ = fs::rename(&operation.temp_path, &operation.old_path);

@@ -1,6 +1,8 @@
+// 명령 팔레트가 쓰는 타입과, 명령 대상(선택/커서 항목)을 정하는 도우미. 항목 생성·검색 함수도 여기서 다시 내보낸다.
 import type { SelectionCommandId } from "../../../features/selectionCommands";
 import type { FileEntry, PanelId, PanelState } from "../../../types/file";
 
+/** 단일 항목을 대상으로 하는 명령의 대상. */
 export interface CommandTarget {
   entry: FileEntry;
   panelId: PanelId;
@@ -17,6 +19,7 @@ export interface CommandPaletteItem {
   run: () => void | Promise<void>;
 }
 
+/** 팔레트에 나오는 자주 간·최근 폴더 항목. */
 export interface CommandPaletteLocation {
   path: string;
   name: string;
@@ -24,6 +27,7 @@ export interface CommandPaletteLocation {
   visitCount?: number;
 }
 
+/** 팔레트 항목이 호출하는 동작 모음. 실제 구현은 useCommandPaletteActions가 채운다. */
 export interface CommandPaletteActions {
   calculateFolderSizes: () => void | Promise<void>;
   checkForUpdates: () => void | Promise<void>;
@@ -61,6 +65,7 @@ export interface CommandPaletteActions {
   undoLastFileOperation: () => void | Promise<void>;
 }
 
+// 여러 항목 대상 명령용. 선택이 없으면 커서 항목을 쓰되 ".."는 제외한다.
 export const getSelectedCommandPaths = (panel: PanelState): string[] => {
   const selectedPaths = Array.from(panel.selectedItems);
   if (selectedPaths.length > 0) {
@@ -75,6 +80,7 @@ export const getSelectedCommandPaths = (panel: PanelState): string[] => {
   return [cursorEntry.path];
 };
 
+// 정확히 하나만 대상일 때의 항목. 여러 개를 선택했거나 ".."이면 null이다. 선택 경로는 NFC로 정규화해 비교한다.
 export const getPrimaryCommandTarget = (
   panel: PanelState,
   panelId: PanelId = panel.id

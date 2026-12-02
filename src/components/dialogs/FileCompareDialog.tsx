@@ -1,3 +1,4 @@
+// 좌우 두 파일의 내용을 줄 단위로 비교해 보여 주는 읽기 전용 대화상자. 비교 로직은 features/fileCompare에 있다.
 import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Loader2 } from "lucide-react";
@@ -56,6 +57,7 @@ const HASH_REASON_TEXT = {
   unreadable: "텍스트로 읽지 못해 SHA-256으로 같은지만 확인했습니다.",
 } as const;
 
+// 비교 결과 종류별 표시: 너무 다름(diff 생략) / 해시 비교(바이너리·읽기 실패) / 줄 단위 diff.
 const ComparisonBody: React.FC<{ comparison: FileComparison }> = ({ comparison }) => {
   if (comparison.kind === "too-different") {
     return (
@@ -82,6 +84,7 @@ const ComparisonBody: React.FC<{ comparison: FileComparison }> = ({ comparison }
   }
 
   const { stats, rows, identical, lineEndingsDiffer } = comparison;
+  // 줄 내용은 같고 줄바꿈 형식이나 BOM만 다른 경우를 따로 알린다.
   if (identical) {
     return (
       <p className="text-sm text-green-400" role="status">
@@ -153,6 +156,7 @@ export const FileCompareDialog: React.FC = () => {
         <Dialog.Overlay className="fixed inset-0 bg-black/50 z-40 backdrop-blur-sm" />
         <Dialog.Content
           aria-busy={state.status === "loading"}
+          // 닫은 뒤 포커스를 패널 목록으로 돌려 키보드 조작을 이어 가게 한다.
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             focusActivePanelList();

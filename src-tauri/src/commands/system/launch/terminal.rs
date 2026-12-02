@@ -1,8 +1,11 @@
+//! 지정 경로의 폴더를 새 터미널로 연다. 경로가 파일이면 부모 폴더를 연다.
+
 use super::super::super::path_display::path_to_display_string;
 use super::super::paths::resolve_existing_path;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// 플랫폼 기본 터미널을 작업 폴더와 함께 연다.
 pub(super) fn open_in_terminal_for_path(path: &Path) -> Result<(), String> {
     let terminal_path = working_directory_for_path(path)?;
 
@@ -24,6 +27,7 @@ pub(super) fn open_in_terminal_for_path(path: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
+        // start의 첫 인자는 창 제목으로 해석되므로 빈 문자열을 넣는다. Windows Terminal이 없으면 cmd.exe로 대체한다.
         let status = Command::new("cmd")
             .args(["/C", "start", "", "wt.exe", "-d"])
             .arg(&terminal_path)
@@ -50,6 +54,7 @@ pub(super) fn open_in_terminal_for_path(path: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
+        // 설치된 터미널이 배포판마다 달라 순서대로 시도하고, 처음 성공한 것에서 멈춘다.
         let terminal_commands: [(&str, &[&str]); 3] = [
             ("x-terminal-emulator", &["--working-directory"]),
             ("gnome-terminal", &["--working-directory"]),
@@ -78,6 +83,7 @@ pub(super) fn open_in_terminal_for_path(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// 존재하는 경로로 해석한 뒤 폴더면 그대로, 파일이면 부모 폴더를 돌려준다.
 pub(super) fn working_directory_for_path(path: &Path) -> Result<PathBuf, String> {
     let resolved_path = resolve_existing_path(path)?;
     let directory = if resolved_path.is_dir() {

@@ -1,3 +1,4 @@
+// ZIP 목록 미리보기. 파일을 풀지 않고 중앙 디렉터리 정보만 읽는다.
 use super::paths::decode_zip_entry_name;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -6,6 +7,7 @@ use std::path::Path;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ZipEntryPreview {
+    // 아카이브 안의 전체 경로(디코딩된 원래 이름), name은 마지막 구성 요소만 담는다.
     pub path: String,
     pub name: String,
     pub is_dir: bool,
@@ -29,6 +31,7 @@ pub struct ZipArchivePreview {
     pub comment: Option<String>,
 }
 
+/// ZIP의 항목 목록과 합계를 만든다. 합계 크기는 폴더 항목을 제외한 파일만 센다.
 pub(crate) fn preview_zip_archive_sync(path: &str) -> Result<ZipArchivePreview, String> {
     let file_path = Path::new(path);
     if !file_path.is_file() {
@@ -77,6 +80,7 @@ pub(crate) fn preview_zip_archive_sync(path: &str) -> Result<ZipArchivePreview, 
             total_compressed_size = total_compressed_size.saturating_add(compressed_size);
         }
 
+        // 역슬래시로 저장된 Windows 아카이브도 같은 방식으로 표시 이름을 뽑는다.
         let normalized_entry_name = entry_name.replace('\\', "/");
         let display_name = if is_dir {
             normalized_entry_name

@@ -1,3 +1,4 @@
+// 파일 관련 Tauri 명령 클라이언트. IPC 인자는 Rust 쪽 snake_case 이름으로 변환해 보낸다.
 import { invoke } from "@tauri-apps/api/core";
 import { BatchRenameOperation } from "../../features/multiRename";
 import type {
@@ -115,6 +116,7 @@ interface PersistentDirectorySizeCacheLoadResponse {
   loadedAt: number;
 }
 
+// 컴포넌트·일반 훅은 이 객체를 직접 쓰지 않고 useFileSystem()을 거친다.
 export const fileCommands = {
   listDirectory: async (
     path: string,
@@ -136,6 +138,7 @@ export const fileCommands = {
     await invoke("create_file", { path });
   },
 
+  // permanent일 때만 confirmed_path_count를 보내 백엔드가 영구 삭제 대상 수를 다시 확인하게 한다. 휴지통 이동 실패를 영구 삭제로 대체하지 않는다.
   deleteFiles: async (paths: string[], permanent: boolean = false): Promise<void> => {
     await invoke("delete_files", {
       paths,
@@ -170,6 +173,7 @@ export const fileCommands = {
     });
   },
 
+  // 복사 전 대상에 이미 있는 항목 목록을 가져와 덮어쓰기/둘 다 유지 선택에 쓴다.
   checkCopyConflicts: async (
     sourcePaths: string[],
     targetPath: string
@@ -225,6 +229,7 @@ export const fileCommands = {
     });
   },
 
+  // 읽기 상한과 민감 경로 차단은 백엔드가 강제한다. 여기서 우회하지 않는다.
   readFileContent: async (path: string, maxBytes?: number): Promise<string> => {
     return await invoke<string>("read_file_content", {
       path,
@@ -264,6 +269,7 @@ export const fileCommands = {
     };
   },
 
+  // 응답에 hasHardLinks/children이 없을 때를 대비해 기본값을 둔다.
   scanDirSize: async (
     path: string,
     scanId: string

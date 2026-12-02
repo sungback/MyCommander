@@ -1,3 +1,5 @@
+//! 작업 큐의 공개 모델(종류·상태·진행률·결과·제출 payload). 직렬화 형식이 프런트엔드·저장 파일과 맞물린다.
+
 pub(crate) mod commands;
 pub(crate) mod execution;
 mod paths;
@@ -19,6 +21,7 @@ pub enum JobKind {
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+/// Queued -> Running -> Completed/Failed/Cancelled 순으로 진행한다. 재시작 시 Running은 Failed로 복원된다(persistence 참고).
 pub enum JobStatus {
     Queued,
     Running,
@@ -50,6 +53,7 @@ impl Default for JobProgress {
 #[derive(Clone, Serialize, Deserialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct JobResult {
+    // 작업 뒤 UI가 다시 읽어야 할 디렉터리와 영향받은 항목 경로.
     pub affected_directories: Vec<String>,
     pub affected_entry_paths: Vec<String>,
     pub archive_path: Option<String>,
@@ -71,6 +75,7 @@ pub struct JobRecord {
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(tag = "kind", rename_all = "camelCase")]
+// rename_all은 variant 이름에만 적용되므로 필드는 snake_case로 직렬화된다. alias는 camelCase 입력도 받기 위한 것이다.
 pub enum JobSubmission {
     Copy {
         #[serde(alias = "sourcePaths")]
@@ -107,6 +112,7 @@ pub enum JobSubmission {
 }
 
 impl JobSubmission {
+    /// 제출 종류를 기록용 JobKind로 바꾼다. 폴더 압축과 선택 압축은 모두 Zip이다.
     pub(crate) fn kind(&self) -> JobKind {
         match self {
             JobSubmission::Copy { .. } => JobKind::Copy,

@@ -1,3 +1,4 @@
+// 작업 센터의 한 구역(진행 중·완료·실패 등). 작업 카드 목록과 취소·재시도 버튼을 그린다.
 import React from "react";
 import type { JobRecord } from "../../../types/job";
 import { formatDate } from "../../../utils/format";
@@ -9,6 +10,7 @@ type JobCenterSectionKey = Exclude<JobCenterFilter, "all">;
 interface JobCenterSectionProps {
   title: string;
   items: JobRecord[];
+  // 테스트에서 카드를 구역별로 구분하는 data-testid에 쓴다.
   sectionKey: JobCenterSectionKey;
   sortOrder: JobSortOrder;
   selectedJobId: string | null;
@@ -20,6 +22,7 @@ interface JobCenterSectionProps {
   onRetryJob: (jobId: string) => void;
 }
 
+/** 정렬 순서를 적용한 작업 카드 구역. 취소·재시도 버튼은 allowCancel/allowRetry일 때만 나온다. */
 export const JobCenterSection: React.FC<JobCenterSectionProps> = ({
   title,
   items,

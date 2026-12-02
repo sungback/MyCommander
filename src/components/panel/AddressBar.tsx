@@ -1,3 +1,4 @@
+// 패널 상단 주소 표시줄: 뒤로/앞으로, 브레드크럼 이동, Git 상태, 새로고침, 경로 복사, 반대 패널 동기화.
 import React from "react";
 import { usePanelStore } from "../../store/panelStore";
 import {
@@ -21,6 +22,7 @@ interface AddressBarProps {
   panelId: "left" | "right";
 }
 
+/** 패널 하나의 경로 이동·히스토리 버튼과 브레드크럼을 그리는 주소 표시줄. */
 export const AddressBar: React.FC<AddressBarProps> = ({ panelId }) => {
   const currentPanel = usePanelStore((s) => (panelId === "left" ? s.leftPanel : s.rightPanel));
   const otherPanel = usePanelStore((s) => (panelId === "left" ? s.rightPanel : s.leftPanel));
@@ -44,15 +46,18 @@ export const AddressBar: React.FC<AddressBarProps> = ({ panelId }) => {
   const { syncOtherPanelToCurrentPath, copyCurrentPath } = useAppCommands();
   const isMac = isMacPlatform();
   const otherPanelLabel = panelId === "left" ? "right" : "left";
+  // 표시 경로(currentPath)가 달라도 실제 접근 경로가 같으면 이미 같은 폴더로 본다.
   const isAlreadySynced = arePathsEquivalent(
     getPanelAccessPath(currentPanel),
     getPanelAccessPath(otherPanel)
   );
 
   const parts = getBreadcrumbParts(currentPath);
+  // Git 조회는 표시 경로가 아니라 실제 접근 경로로 해야 symlink·CloudStorage에서도 동작한다.
   const gitAccessPath = getPanelAccessPath(currentPanel);
   const { gitStatus } = useGitStatus(gitAccessPath);
 
+  // 클릭한 패널이 활성 패널이 되도록 먼저 활성화한 뒤 이동한다.
   const handleNavigate = (path: string) => {
     setActivePanel(panelId);
     setPath(panelId, path);

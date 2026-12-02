@@ -1,3 +1,4 @@
+// CSV/TSV 텍스트를 HTML 표로 만든다. 큰 파일에서 DOM이 커지지 않도록 행·열 수를 제한한다.
 import {
   buildPreviewHtmlDocument,
   escapeHtml,
@@ -5,6 +6,7 @@ import {
   type CsvRendererModule,
 } from "./shared";
 
+// 미리보기 표가 지나치게 커지는 것을 막는 상한.
 const MAX_ROWS = 500;
 const MAX_COLS = 100;
 
@@ -59,6 +61,7 @@ export const parseCsv = (
   return rows;
 };
 
+/** 첫 행을 헤더로 보고 표 HTML 문서를 만든다. 상한을 넘으면 안내 문구를 붙인다. */
 export const buildCsvHtml = (content: string, extension: string): string => {
   const theme = getPreviewTheme();
   // 한 행 더 읽어 잘렸는지만 판단하고, 거기서 파싱을 멈춘다.
@@ -74,6 +77,7 @@ export const buildCsvHtml = (content: string, extension: string): string => {
       (_, columnIndex) => `<${tag}>${escapeHtml(row[columnIndex] ?? "")}</${tag}>`
     ).join("");
 
+  // 첫 행을 헤더로 간주한다.
   const [header, ...dataRows] = rows;
   const table = header
     ? `<table><thead><tr>${cells(header, "th")}</tr></thead><tbody>${dataRows
@@ -103,6 +107,7 @@ export const buildCsvHtml = (content: string, extension: string): string => {
   });
 };
 
+/** 동적 import 대상. 렌더러 모듈 형태로 감싼다. */
 export const defaultLoadCsvRenderer = async (): Promise<CsvRendererModule> => ({
   renderCsv: (content, extension) => buildCsvHtml(content, extension),
 });

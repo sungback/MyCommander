@@ -1,3 +1,5 @@
+//! 작업 큐 Tauri 명령(제출·조회·정리·재시도·취소). 상태는 JobEngineState 락으로 보호한다.
+
 use super::super::fs as fs_api;
 use super::execution::{
     build_retry_submission, emit_job_update, public_records, schedule_next_job,
@@ -9,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 
+/// 작업을 큐에 넣고 저장한 뒤 실행을 예약한다. id 발급·큐 등록·저장은 락 안에서, 이벤트 발행과 스케줄링은 락을 푼 뒤에 한다.
 #[tauri::command(rename_all = "snake_case")]
 pub fn submit_job(
     app: AppHandle,
@@ -20,6 +23,7 @@ pub fn submit_job(
             .inner
             .lock()
             .map_err(|_| "Failed to lock job engine state".to_string())?;
+        // 첫 호출 때 디스크에 저장된 이전 작업 이력을 불러온다(이미 불러왔으면 아무것도 하지 않는다).
         hydrate_job_engine_state(&app, &mut inner)?;
         inner.next_id += 1;
         let now = now_ms();
@@ -67,6 +71,7 @@ pub fn list_jobs(
     Ok(public_records(&inner))
 }
 
+/// 대기·실행 중인 작업만 남기고 끝난 작업 기록을 지운다.
 #[tauri::command(rename_all = "snake_case")]
 pub fn clear_finished_jobs(app: AppHandle, state: State<'_, JobEngineState>) -> Result<(), String> {
     let mut inner = state
@@ -87,6 +92,7 @@ pub fn clear_finished_jobs(app: AppHandle, state: State<'_, JobEngineState>) -> 
     Ok(())
 }
 
+/// 끝난 작업의 제출 내용을 새 작업으로 다시 제출한다. 대기·실행 중인 작업은 재시도할 수 없다.
 #[tauri::command(rename_all = "snake_case")]
 pub fn retry_job(
     app: AppHandle,
@@ -113,6 +119,7 @@ pub fn retry_job(
     submit_job(app, state, submission)
 }
 
+/// 대기 중 작업은 즉시 취소 상태로 바꾸고, 실행 중 작업은 취소 플래그만 세워 실행기가 스스로 멈추게 한다.
 #[tauri::command(rename_all = "snake_case")]
 pub fn cancel_job(
     app: AppHandle,
@@ -174,6 +181,7 @@ pub fn cancel_job(
                 cancel_flag.store(true, Ordering::SeqCst);
             }
 
+            // zip은 취소 플래그를 보지 않고 별도 취소 경로(cancel_zip_operation)를 쓴다.
             if job.record.kind == JobKind::Zip {
                 fs_api::cancel_zip_operation()?;
             }

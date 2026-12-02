@@ -1,3 +1,4 @@
+// 복사·이동·압축·삭제 같은 긴 작업의 진행률을 보여 주는 대화상자. 실행 중에는 닫을 수 없다.
 import React, { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { listen } from "@tauri-apps/api/event";
@@ -6,6 +7,7 @@ import { formatSize } from "../../../utils/format";
 import { useFileSystem } from "../../../hooks/useFileSystem";
 import { useJobStore } from "../../../store/jobStore";
 
+// 백엔드 "fs-progress" 이벤트의 페이로드. unit이 bytes면 용량, items면 항목 수 기준이다.
 interface ProgressPayload {
   operation: "copy" | "move" | "zip" | "delete";
   current: number;
@@ -14,6 +16,7 @@ interface ProgressPayload {
   unit: "items" | "bytes";
 }
 
+/** 활성 작업과 실패 작업을 보여 주는 진행률 대화상자. */
 export const ProgressDialog: React.FC = () => {
   const { openDialog, closeDialog } = useDialogStore();
   const { cancelJob, clearFinishedJobs, retryJob } = useFileSystem();
@@ -30,6 +33,8 @@ export const ProgressDialog: React.FC = () => {
   const sessionJobIdsRef = React.useRef<Set<string>>(new Set());
   const previousOpenDialogRef = React.useRef(openDialog);
 
+  // 이 대화상자가 열린 동안 본 작업 id만 모아, 이전에 실패한 작업이 목록에 섞이지 않게 한다.
+  // 렌더 중에 갱신해 열리는 첫 렌더부터 적용한다.
   if (previousOpenDialogRef.current !== openDialog) {
     previousOpenDialogRef.current = openDialog;
     if (openDialog === "progress") {
@@ -78,6 +83,7 @@ export const ProgressDialog: React.FC = () => {
     };
   }, [openDialog]);
 
+  // 실행 중인 작업도 없고 이 세션의 실패도 없으면 자동으로 닫는다.
   useEffect(() => {
     if (openDialog !== "progress") {
       return;
@@ -100,6 +106,7 @@ export const ProgressDialog: React.FC = () => {
     dialogFailedJobs.length > 0
       ? dialogFailedJobs[dialogFailedJobs.length - 1]
       : null;
+  // 실행 중에는 바깥 클릭·Esc로 닫지 못한다. 중단하려면 취소 버튼을 써야 한다.
   const canDismiss = !activeJob;
   const latestOperation =
     progress?.operation ??

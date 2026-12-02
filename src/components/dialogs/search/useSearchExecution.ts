@@ -13,6 +13,7 @@ import {
   getPanelAccessPath,
 } from "./searchPreviewOperations";
 
+// 테스트에서 대체하기 쉽도록 검색 명령만 받는다
 type SearchFileSystem = Pick<ReturnType<typeof useFileSystem>, "searchFiles">;
 
 interface UseSearchExecutionArgs {
@@ -20,6 +21,7 @@ interface UseSearchExecutionArgs {
   fs: SearchFileSystem;
 }
 
+/** 검색 옵션·결과·진행 상태를 관리하고 스트리밍 검색을 실행하는 훅. */
 export const useSearchExecution = ({
   activePanel,
   fs,
@@ -62,6 +64,7 @@ export const useSearchExecution = ({
     const query = searchOptions.query.trim();
     if (!query) return;
 
+    // 새 검색 시작 시 이전 결과와 선택을 비운다
     setIsSearching(true);
     setSearchResults([]);
     onSearchStart?.();
@@ -70,17 +73,20 @@ export const useSearchExecution = ({
 
     try {
       await fs.searchFiles(
+        // 표시 경로(currentPath)가 아니라 실제 접근 경로로 검색한다
         getPanelAccessPath(activePanel),
         {
           ...searchOptions,
           query,
         },
         (event) => {
+          // 결과는 배치 이벤트로 나눠 들어오므로 기존 목록 뒤에 이어 붙인다
           if (event.type === "ResultBatch") {
             setSearchResults((current) => [...current, ...event.payload]);
           } else if (event.type === "Progress") {
             setSearchProgress(event.payload.current_dir);
           } else if (event.type === "Finished") {
+            // 검색 종료는 Finished 이벤트로만 알 수 있다
             setIsSearching(false);
             setSearchProgress("");
           }

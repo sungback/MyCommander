@@ -3,11 +3,13 @@ import { Check, GripVertical, Pencil, X } from "lucide-react";
 import { clsx } from "clsx";
 import type { Favorite } from "../../store/favoriteStore";
 
+// 즐겨찾기 한 줄: 이동·이름 변경·제거와 드래그로 순서 바꾸기를 담당한다.
 interface FavoriteRowProps {
   favorite: Favorite;
   editingId: string | null;
   editName: string;
   dragOverId: string | null;
+  // 목록 내부 순서 변경 중인 항목 id. 패널 쪽 폴더 드롭 처리가 이 값으로 내부 드래그를 구분한다.
   dragIdRef: React.MutableRefObject<string | null>;
   onEditNameChange: (value: string) => void;
   onCommitEdit: () => void;
@@ -90,6 +92,7 @@ export const FavoriteRow: React.FC<FavoriteRowProps> = ({
     <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 shrink-0">
       {editingId === favorite.id ? (
         <button
+          // 입력창 blur가 먼저 일어나 저장이 두 번 실행되는 것을 막는다
           onMouseDown={(event) => event.preventDefault()}
           onClick={onCommitEdit}
           className="p-0.5 text-text-secondary hover:text-text-primary transition-colors"

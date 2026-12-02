@@ -21,6 +21,8 @@ import { writeClipboardText } from "../../utils/clipboard";
 import { runNfcRename } from "../../features/normalizeFilenamesToNfc";
 import { showTransientToast } from "../../store/toastStore";
 
+// 네이티브 컨텍스트 메뉴 클릭 시점의 store 값으로 대상 패널·항목을 구한다.
+// 이벤트 핸들러가 한 번만 등록되므로 렌더 값 대신 getState()로 최신 상태를 읽는다.
 const resolveContext = () => {
   const { panelId, targetPath, targetEntry } = useContextMenuStore.getState();
   const panelState = usePanelStore.getState();
@@ -31,6 +33,7 @@ const resolveContext = () => {
 
   const panel = panelId === "left" ? panelState.leftPanel : panelState.rightPanel;
   const resolvedTargetEntry: FileEntry | null =
+    // 항목이 직접 전달되지 않았으면 경로로 패널 목록에서 찾는다(한글 NFC/NFD 차이 무시)
     targetEntry ??
     (targetPath !== null
       ? panel.files.find((entry) => entry.path.normalize("NFC") === targetPath.normalize("NFC")) ??
@@ -45,6 +48,7 @@ const resolveContext = () => {
   };
 };
 
+/** UI는 없고, Tauri 네이티브 컨텍스트 메뉴의 "context-menu-action" 이벤트를 받아 실제 동작으로 연결한다. */
 export const ContextMenu: React.FC = () => {
   const fs = useFileSystem();
 
@@ -75,6 +79,7 @@ export const ContextMenu: React.FC = () => {
         } = usePanelStore.getState();
         const { closeContextMenu } = useContextMenuStore.getState();
 
+        // 메뉴를 연 패널을 먼저 활성화해야 다이얼로그가 올바른 패널 기준으로 열린다
         const openDialogForPanel = (
           dialog: "copy" | "move" | "delete" | "mkdir" | "newfile" | "search"
         ) => {
@@ -104,6 +109,7 @@ export const ContextMenu: React.FC = () => {
             case "calculate-size":
               setActivePanel(panelId);
               closeContextMenu();
+              // 특정 폴더를 우클릭한 경우: 이미 계산 중이면 이 요청이 취소로 동작한다(토글)
               if (targetPath && targetEntry?.kind === "directory" && targetEntry.name !== "..") {
                 if (await cancelManualDirectorySizeScan(targetPath)) {
                   showTransientToast("폴더 용량 계산을 취소했습니다.", { tone: "warning" });
@@ -128,6 +134,7 @@ export const ContextMenu: React.FC = () => {
                       tone: "warning",
                     });
                   } else if (typeof result.size === "number") {
+                    // 하한값(limited)이면 "≥", 부분 결과(partial)면 "+"로 정확하지 않음을 표시
                     const prefix = result.isLimited ? "≥" : "";
                     const suffix = result.isPartial ? "+" : "";
                     showTransientToast(
@@ -141,6 +148,7 @@ export const ContextMenu: React.FC = () => {
                 return;
               }
 
+              // 대상 폴더가 없으면 패널의 모든 폴더를 계산한다
               showTransientToast("폴더 용량 계산을 시작했습니다.");
               {
                 const result = await calculatePanelDirectories({
@@ -165,6 +173,7 @@ export const ContextMenu: React.FC = () => {
                 return;
               }
               setActivePanel(panelId);
+              // 2개 이상 선택되어 있으면 선택 전체를, 아니면 우클릭한 폴더 하나를 압축한다
               const selectedPaths = [...panel.selectedItems];
               const submittedJob =
                 selectedPaths.length > 1
@@ -243,6 +252,7 @@ export const ContextMenu: React.FC = () => {
           }
         } catch (error) {
           console.error("Failed to handle native context menu action:", error);
+          // 압축 취소 여부를 오류 문구로 구분하기 위해 메시지를 문자열로 정규화한다
           const message =
             error instanceof Error
               ? error.message
@@ -283,6 +293,7 @@ export const ContextMenu: React.FC = () => {
         }
       });
 
+      // 등록이 끝나기 전에 언마운트되었다면 즉시 해제해 리스너 누수를 막는다
       if (!isMounted) {
         unlisten();
       }

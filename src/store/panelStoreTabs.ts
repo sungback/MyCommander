@@ -1,3 +1,4 @@
+// 패널 탭 추가·전환·닫기와 양쪽 패널 위치 교환을 하는 순수 함수 모음.
 import type { PanelId, PanelState, ViewMode } from "../types/file";
 import { coalescePanelPath } from "../utils/path";
 import {
@@ -13,6 +14,7 @@ export type PanelStateKey = "leftPanel" | "rightPanel";
 export const getPanelKey = (panel: PanelId): PanelStateKey =>
   panel === "left" ? "leftPanel" : "rightPanel";
 
+/** 활성 탭을 복제해 새 탭으로 추가하고 활성화한다. */
 export const addTabToPanel = (panelState: PanelState): PanelState => {
   const activeTab =
     panelState.tabs.find((tab) => tab.id === panelState.activeTabId) ??
@@ -42,6 +44,7 @@ export const activatePanelTab = (
   });
 };
 
+/** 탭을 닫는다. 마지막 탭이거나 없는 탭이면 null(변경 없음). */
 export const closePanelTab = (
   panelState: PanelState,
   tabId: string
@@ -56,6 +59,7 @@ export const closePanelTab = (
   }
 
   const remainingTabs = panelState.tabs.filter((tab) => tab.id !== tabId);
+  // 활성 탭을 닫으면 같은 위치의 다음 탭, 마지막이었다면 이전 탭으로 옮긴다.
   const nextActiveTabId =
     panelState.activeTabId === tabId
       ? (remainingTabs[tabIndex] ?? remainingTabs[tabIndex - 1]).id
@@ -68,6 +72,7 @@ export const closePanelTab = (
   });
 };
 
+/** 좌우 패널의 활성 탭 경로와 보기 모드를 서로 바꾼다. 같은 경로면 null. */
 export const swapPanelLocations = (
   leftPanel: PanelState,
   rightPanel: PanelState,

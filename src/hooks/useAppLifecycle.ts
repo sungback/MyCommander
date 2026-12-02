@@ -1,3 +1,4 @@
+// 앱 수명 주기 훅 모음: 네이티브 메뉴 이벤트 수신, 메뉴 상태 동기화, 자동 테마, 패널 포커스 전환.
 import { DependencyList, useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { buildMultiRenameSession } from "../features/multiRename";
@@ -46,6 +47,7 @@ const isPanelViewModeChangedPayload = (
   (payload.panel === "left" || payload.panel === "right") &&
   (payload.viewMode === "brief" || payload.viewMode === "detailed");
 
+// 페이로드 없는 Tauri 이벤트 구독. 구독 등록이 비동기라 그 사이 언마운트되면 등록 직후 바로 해제한다.
 const useTauriSignal = (
   eventName: string,
   handleEvent: () => void,
@@ -75,6 +77,7 @@ const useTauriSignal = (
   }, dependencies);
 };
 
+// useTauriSignal과 같은 구독 방식에 페이로드를 전달한다. 페이로드는 외부 입력이라 사용처에서 타입을 검사한다.
 const useTauriEvent = <T,>(
   eventName: string,
   handlePayload: (payload: T) => void,
@@ -104,6 +107,7 @@ const useTauriEvent = <T,>(
   }, dependencies);
 };
 
+/** Tab으로 좌우 패널의 활성 상태를 바꾼다. */
 export const usePanelFocusShortcut = (
   activePanelId: PanelId,
   setActivePanel: (panelId: PanelId) => void
@@ -130,6 +134,7 @@ export const usePanelFocusShortcut = (
   }, [activePanelId, setActivePanel]);
 };
 
+/** 네이티브 메뉴에서 바꾼 숨김 파일·테마·보기 모드를 앱 상태에 반영한다. */
 export const useNativePreferenceListeners = (
   setShowHiddenFiles: (showHiddenFiles: boolean) => void,
   setThemePreference: (themePreference: ThemePreference) => void,
@@ -162,6 +167,7 @@ export const useNativePreferenceListeners = (
   );
 };
 
+/** 네이티브 메뉴 항목이 보내는 *-requested 이벤트를 앱 동작(대화상자 열기, 선택 명령 등)에 연결한다. */
 export const useAppCommandListeners = ({
   openMultiRenameDialog,
   setOpenDialog,
@@ -226,6 +232,7 @@ export const useAppCommandListeners = ({
       const state = usePanelStore.getState();
       const panelId = state.activePanel;
       const panel = panelId === "left" ? state.leftPanel : state.rightPanel;
+      // 선택이 있는데 대상 항목이 비면 하위 폴더의 선택 항목만 선택한 경우이므로 안내 문구를 구분한다.
       const session = buildMultiRenameSession(panelId, panel);
       if (session.items.length === 0) {
         showTransientToast(
@@ -242,6 +249,7 @@ export const useAppCommandListeners = ({
   );
 };
 
+/** 앱 상태를 네이티브 메뉴의 체크 표시와 동기화한다(앱 -> 메뉴 방향). */
 export const useNativeMenuStateSync = (
   fs: NativeMenuSyncFileSystem,
   showHiddenFiles: boolean,
@@ -261,6 +269,7 @@ export const useNativeMenuStateSync = (
   }, [fs, panelViewModes.left, panelViewModes.right]);
 };
 
+/** 테마를 적용한다. auto면 다음 전환 시각에 다시 적용하고, 창 포커스/가시성 복귀 때 즉시 다시 계산한다. */
 export const useAutoTheme = (themePreference: ThemePreference) => {
   useEffect(() => {
     let timeoutId: number | undefined;

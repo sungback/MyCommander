@@ -1,6 +1,8 @@
+// 경로 문자열 도우미(Windows·Unix 공용). 표시용·비교용·접근용 경로를 구분해 다룬다.
 const WINDOWS_EXTENDED_UNC_PREFIX = "\\\\?\\UNC\\";
 const WINDOWS_EXTENDED_PATH_PREFIX = "\\\\?\\";
 
+/** Windows 확장 경로 접두어(\\?\, \\?\UNC\)를 제거해 사용자에게 보이는 형태로 되돌린다. */
 export function stripWindowsExtendedPathPrefix(path: string): string {
   if (path.startsWith(WINDOWS_EXTENDED_UNC_PREFIX)) {
     return `\\\\${path.slice(WINDOWS_EXTENDED_UNC_PREFIX.length)}`;
@@ -16,6 +18,7 @@ export function stripWindowsExtendedPathPrefix(path: string): string {
   return path;
 }
 
+/** 기준 경로의 구분자(Windows 여부)를 따라 하위 이름을 붙인다. */
 export function joinPath(base: string, child: string): string {
   base = stripWindowsExtendedPathPrefix(base);
   // Simple check for Windows vs Unix paths
@@ -84,6 +87,11 @@ export function getPathDirectoryName(path: string): string {
   return parentPath;
 }
 
+/**
+ * 경로 비교용 키를 만든다. 한글 NFC 통일, 구분자 통일, 끝 슬래시 제거를 하고
+ * 대소문자를 구분하지 않는 Windows 드라이브·UNC 경로만 소문자로 바꾼다.
+ * 화면 표시나 파일 접근에는 쓰지 않는다.
+ */
 export function normalizePathForComparison(path: string): string {
   path = stripWindowsExtendedPathPrefix(path);
   const normalized = path.normalize("NFC").replace(/\\/g, "/");
@@ -111,6 +119,7 @@ export function arePathsEquivalent(left: string, right: string): boolean {
   return normalizePathForComparison(left) === normalizePathForComparison(right);
 }
 
+/** 실제 접근 경로를 고른다. resolvedPath가 빈 문자열이어도 currentPath로 대체해야 하므로 `??`로 바꾸지 않는다. */
 export function coalescePanelPath(
   resolvedPath: string | null | undefined,
   currentPath: string
@@ -120,6 +129,7 @@ export function coalescePanelPath(
     : currentPath;
 }
 
+/** targetPath가 basePath와 같거나 그 하위인지 확인한다. 접두어만 같은 형제 폴더(예: /a/b와 /a/bc)는 하위로 보지 않는다. */
 export function isSameOrNestedPath(basePath: string, targetPath: string): boolean {
   const normalizedBase = normalizePathForComparison(basePath);
   const normalizedTarget = normalizePathForComparison(targetPath);
@@ -138,6 +148,7 @@ export interface BreadcrumbPart {
   path: string;
 }
 
+/** 경로를 루트부터 단계별 이동 경로로 쪼갠다. */
 export function getBreadcrumbParts(path: string): BreadcrumbPart[] {
   path = stripWindowsExtendedPathPrefix(path);
   if (!path) {

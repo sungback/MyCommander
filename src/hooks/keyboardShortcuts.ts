@@ -1,3 +1,4 @@
+// 전역 키보드 단축키 처리. 입력창 포커스·열린 대화상자·경고 상태에 따라 패널 단축키를 걸러 낸다.
 import { useClipboardStore } from "../store/clipboardStore";
 import { useDialogStore, type DialogType } from "../store/dialogStore";
 import { useFavoriteStore } from "../store/favoriteStore";
@@ -64,8 +65,10 @@ export interface KeyboardHandlerDependencies
   updateEntrySizeProgress: (panelId: PanelId, path: string, size: number) => void;
 }
 
+// 입력창에 포커스가 있으면 복사/붙여넣기 등 텍스트 편집 기본 동작을 가로채지 않기 위한 검사.
 const isInputFocused = () => document.activeElement?.tagName === "INPUT";
 
+// 이벤트 시점의 최신 스토어 상태를 읽는다(핸들러가 오래 살아 있어 클로저로 캡처하면 낡은 값이 된다).
 const getActivePanelSnapshot = () => {
   const state = usePanelStore.getState();
   const activePanel = state.activePanel;
@@ -73,6 +76,7 @@ const getActivePanelSnapshot = () => {
   return { activePanel, panel, state };
 };
 
+// 대화상자가 열려 있으면 이후 단축키를 모두 막고(true), Escape일 때만 닫는다.
 const closeOpenDialog = (event: KeyboardEvent, openDialog: DialogType) => {
   if (openDialog === null) {
     return false;
@@ -86,6 +90,7 @@ const closeOpenDialog = (event: KeyboardEvent, openDialog: DialogType) => {
   return true;
 };
 
+// Escape는 클립보드가 비어 있어도 처리된 것으로 돌려줘 이후 단축키로 넘어가지 않게 한다.
 const clearClipboardOnEscape = (event: KeyboardEvent) => {
   if (event.key !== "Escape") {
     return false;
@@ -102,6 +107,7 @@ const clearClipboardOnEscape = (event: KeyboardEvent) => {
   return true;
 };
 
+// F 키 단축키. 반환값은 처리 여부이지만 호출부(createKeyboardHandler)는 이 값을 쓰지 않고 이어서 수정키 단축키도 검사한다.
 const handleFunctionShortcut = (
   event: KeyboardEvent,
   commands: Pick<
@@ -159,6 +165,7 @@ const handleFunctionShortcut = (
         commands.openMkdir();
       }
       return true;
+    // F8/Delete는 휴지통 이동 삭제, Shift+F8만 영구 삭제로 구분한다.
     case "F8":
     case "Delete":
       if (!isInputFocused()) {
@@ -179,6 +186,7 @@ const handleFunctionShortcut = (
   }
 };
 
+// Ctrl/Cmd 조합 단축키. 키 위치(event.code)로 비교해 한글 등 입력 언어와 무관하게 동작한다.
 const handleModifiedShortcut = (
   event: KeyboardEvent,
   deps: KeyboardHandlerDependencies
@@ -331,6 +339,7 @@ const handleModifiedShortcut = (
 
   if (hasCommandModifier && event.code === "KeyL") {
     event.preventDefault();
+    // 양쪽 패널 폴더 크기를 함께 계산한다.
     const state = usePanelStore.getState();
     void Promise.all([
       calculatePanelDirectories({
@@ -379,6 +388,7 @@ const handleNavigationShortcut = (
   return false;
 };
 
+// 숫자패드 선택 단축키(+ 선택, - 해제, * 반전, / 선택 복원, Alt+ + 같은 확장자 선택).
 const handleNumpadShortcut = (
   event: KeyboardEvent,
   deps: Pick<
@@ -423,6 +433,7 @@ const handleNumpadShortcut = (
   return false;
 };
 
+/** 앱 전역 keydown 핸들러를 만든다. 아래 검사 순서(종료 -> 경고 -> 대화상자 -> Escape -> 숫자패드 -> F키/수정키 -> 이동)가 우선순위다. */
 export const createKeyboardHandler =
   (deps: KeyboardHandlerDependencies) => (event: KeyboardEvent) => {
     const isCloseShortcut =

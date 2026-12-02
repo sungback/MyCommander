@@ -1,3 +1,4 @@
+// 앱 전역 키보드 단축키를 window에 연결하는 훅. 실제 키 처리 로직은 keyboardShortcuts.ts에 있다.
 import { useEffect } from "react";
 import { useDialogStore } from "../store/dialogStore";
 import { usePanelStore } from "../store/panelStore";
@@ -81,6 +82,7 @@ export function useKeyboard() {
       updateEntrySizeProgress,
     });
 
+    // 캡처 단계로 등록해 패널·대화상자 등 하위 요소보다 먼저 단축키를 처리한다.
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [

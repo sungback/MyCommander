@@ -1,3 +1,4 @@
+// 앱 네이티브 메뉴 구성(메뉴 ID 상수와 build_app_menu). 클릭 처리는 app_menu_events.rs가 맡는다.
 use tauri::menu::{AboutMetadata, CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
 
@@ -36,6 +37,7 @@ pub(crate) const CHECK_UPDATES_MENU_ITEM_ID: &str = "check_updates";
 pub(crate) const CHECKSUM_MENU_PREFIX: &str = "checksum:";
 pub(crate) const SELECTION_COMMAND_MENU_PREFIX: &str = "selection_command:";
 
+// (명령 ID, 메뉴 라벨, 단축키) 순서. 명령 ID는 SELECTION_COMMAND_MENU_PREFIX 뒤에 붙어 프런트엔드로 전달된다.
 const SELECTION_TOOL_MENU_ITEMS: [(&str, &str, Option<&str>); 9] = [
     ("select-same-extension", "같은 확장자 전체 선택", None),
     ("save-selection", "선택 저장", None),
@@ -79,6 +81,7 @@ fn app_check_menu_item<R: Runtime>(
     CheckMenuItem::with_id(app, id, label, true, checked, accelerator)
 }
 
+/// 앱 전체 메뉴바를 만든다. macOS와 그 외 플랫폼은 앱/파일/도움말 메뉴 구성이 다르다.
 pub(crate) fn build_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let pkg_info = app.package_info();
     let config = app.config();
@@ -101,6 +104,7 @@ pub(crate) fn build_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Me
         false,
         Some("CmdOrCtrl+Shift+Period"),
     )?;
+    // 패널 보기 모드의 기본값은 "자세히"이다.
     let left_view_mode_brief = app_check_menu_item(
         app,
         LEFT_VIEW_MODE_BRIEF_MENU_ITEM_ID,
@@ -260,6 +264,8 @@ pub(crate) fn build_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Me
         ],
     )?;
 
+    // 업데이트 확인은 macOS에서는 앱 메뉴, 그 외에서는 도움말 메뉴에 둔다.
+    // 같은 항목을 플랫폼별로 한 곳에서만 쓰므로 cfg로 나눠 만든다.
     #[cfg(target_os = "macos")]
     let macos_check_updates = app_menu_item(
         app,
@@ -278,6 +284,7 @@ pub(crate) fn build_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Me
     Menu::with_items(
         app,
         &[
+            // macOS는 첫 메뉴가 앱 이름 메뉴(정보·서비스·종료)이다.
             #[cfg(target_os = "macos")]
             &Submenu::with_items(
                 app,
@@ -311,6 +318,7 @@ pub(crate) fn build_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Me
                     &checksum_verify,
                     &PredefinedMenuItem::separator(app)?,
                     &PredefinedMenuItem::close_window(app, None)?,
+                    // macOS는 종료가 앱 메뉴에 있으므로 그 외 플랫폼에서만 파일 메뉴에 둔다.
                     #[cfg(not(target_os = "macos"))]
                     &PredefinedMenuItem::separator(app)?,
                     #[cfg(not(target_os = "macos"))]

@@ -1,3 +1,4 @@
+// 글꼴·패널 비율·열 너비 같은 화면 설정을 localStorage에 영속화하는 스토어.
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import {
@@ -24,6 +25,7 @@ export const MAX_COLUMN_WIDTHS: ColumnWidths = {
   date: 320,
 };
 
+/** 열 너비를 최소·최대 범위로 제한하고 정수로 맞춘다. */
 export const clampColumnWidth = (column: keyof ColumnWidths, width: number): number => {
   return Math.min(
     MAX_COLUMN_WIDTHS[column],
@@ -44,6 +46,7 @@ interface SettingsState {
   resetColumnWidths: () => void;
 }
 
+// localStorage를 쓸 수 없는 환경(SSR·일부 테스트)에서 persist가 예외를 내지 않게 하는 대체 저장소.
 const noopStorage: StateStorage = {
   getItem: () => null,
   setItem: () => {},
@@ -97,6 +100,7 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: "mycommander-settings",
       storage: createJSONStorage(getSettingsStorage),
+      // 저장값을 그대로 믿지 않고 검증해 병합한다. 이전 버전의 글꼴 키와 범위를 벗어난 열 너비도 처리한다.
       merge: (persistedState, currentState) => {
         const state =
           persistedState && typeof persistedState === "object"
@@ -106,6 +110,7 @@ export const useSettingsStore = create<SettingsState>()(
                 columnWidths?: Partial<ColumnWidths>;
               })
             : {};
+        // 예전 버전의 uiFontFamily·monoFontFamily 값을 fontFamily로 이어받는다.
         const persistedFontFamily =
           typeof state.fontFamily === "string"
             ? state.fontFamily

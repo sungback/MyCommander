@@ -1,3 +1,4 @@
+// 파일 작업 대화상자(생성·이름 변경·삭제·복사/이동·정보 등)를 한곳에서 렌더링하고, 선택 경로·입력값·오류 상태를 각 대화상자에 연결한다.
 import React from "react";
 import { useFileSystem } from "../../hooks/useFileSystem";
 import { useClipboardStore } from "../../store/clipboardStore";
@@ -30,6 +31,7 @@ import { useDialogPanels } from "./useDialogPanels";
 
 export { getRenameSelectionEnd } from "./useDialogInputState";
 
+/** 앱 전체 대화상자 호스트. 어떤 대화상자가 열릴지는 dialogStore의 openDialog가 정한다. */
 export const DialogContainer: React.FC = () => {
   const {
     openDialog,
@@ -62,6 +64,7 @@ export const DialogContainer: React.FC = () => {
     rightPanel
   );
   const infoPanel = dialogTarget?.panelId === "left" ? leftPanel : rightPanel;
+  // 대상에 항목이 없으면 패널 목록에서 찾는다. 한글 경로의 NFC/NFD 차이를 정규화해 비교한다.
   const infoEntry = dialogTarget?.entry ?? (dialogTarget
     ? infoPanel.files.find(
         (entry) =>
@@ -127,6 +130,7 @@ export const DialogContainer: React.FC = () => {
     closeDialog,
   });
 
+  // 입력을 고치면 이전 시도의 오류 메시지는 지운다.
   const updateInputValue = (value: string) => {
     setInputValue(value);
     if (operationError) {
@@ -152,6 +156,7 @@ export const DialogContainer: React.FC = () => {
     setOperationError,
   });
 
+  // 와일드카드 선택의 기본 패턴: 커서가 확장자 있는 파일이면 같은 확장자, 아니면 전체.
   const cursorEntry = activePanel.files[activePanel.cursorIndex];
   const initialPattern = React.useMemo(() => {
     if (!cursorEntry || cursorEntry.name === ".." || cursorEntry.kind !== "file") {
@@ -238,6 +243,7 @@ export const DialogContainer: React.FC = () => {
         </p>
       </TextInputOperationDialog>
 
+      {/* "delete"는 휴지통 이동, "permanentDelete"는 되돌릴 수 없는 영구 삭제. 둘은 별도 핸들러로 분리한다. */}
       <DeleteConfirmationDialog
         isOpen={openDialog === "delete"}
         onClose={closeDialog}

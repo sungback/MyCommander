@@ -1,3 +1,5 @@
+//! 복사 Tauri 명령과 진행률 래퍼. 이름 충돌·진행률·실제 전송은 하위 모듈이 나눠 맡는다.
+
 use crate::commands::fs::shared::{
     is_operation_cancelled, validate_fs_path, validate_fs_paths, ProgressPayload,
 };
@@ -21,6 +23,7 @@ use copy_naming::make_copy_name;
 use copy_progress::{emit_copy_progress, file_name_for_progress};
 pub(crate) use copy_transfer::copy_path_to_destination;
 
+/// 프런트엔드가 직접 부르는 복사 명령. 경로를 검증하고, 취소 없이 실행하며 "fs-progress" 이벤트로 진행률을 보낸다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn copy_files(
     app: tauri::AppHandle,
@@ -44,6 +47,7 @@ pub async fn copy_files(
     .await
 }
 
+/// 직접 호출과 작업 큐가 공유하는 본체. 진행률 전달 방식은 호출자가 emit_progress로 주입한다.
 pub async fn copy_files_with_cancel_and_progress<F>(
     source_paths: Vec<String>,
     target_path: String,
@@ -58,6 +62,7 @@ where
     let keep_both = keep_both.unwrap_or(false);
     let overwrite = overwrite.unwrap_or(false);
     let total = source_paths.len() as u64;
+    // 파일 I/O는 블로킹이므로 async 런타임 스레드를 막지 않게 별도 스레드에서 실행한다.
     tokio::task::spawn_blocking(move || {
         if source_paths.is_empty() {
             return Ok(vec![]);
@@ -80,6 +85,7 @@ where
             return Ok(vec![saved]);
         }
 
+        // 여러 항목은 항상 폴더 안으로 복사하므로 대상이 폴더여야 한다.
         let target_root = Path::new(&target_path);
         fs::create_dir_all(target_root).map_err(|e| e.to_string())?;
         if !target_root.is_dir() {
@@ -108,6 +114,7 @@ where
     .map_err(|e| e.to_string())?
 }
 
+/// 항목이 하나일 때만 target_path를 "새 이름"으로도 해석한다. 폴더이거나 구분자로 끝나면 그 안에 복사한다.
 fn copy_single_path(
     source: &Path,
     target_path: &str,
@@ -147,6 +154,7 @@ fn copy_path_into_dir(
         .file_name()
         .ok_or_else(|| format!("Could not determine file name for {}", source.display()))?;
 
+    // 같은 폴더로의 복사는 원본을 덮어쓰게 되므로 keep_both와 무관하게 새 이름을 만든다.
     let same_folder = source.parent().map(|p| p == target_dir).unwrap_or(false);
 
     let destination = if same_folder || (keep_both && target_dir.join(file_name).exists()) {
@@ -164,6 +172,7 @@ fn copy_path_into_dir(
     Ok(saved_name)
 }
 
+/// 복사 전에 대상 폴더에서 이름이 충돌하는 항목을 조회한다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn check_copy_conflicts(
     source_paths: Vec<String>,

@@ -17,6 +17,7 @@ import { useFavoritesPanelDrop } from "./useFavoritesPanelDrop";
 import { MAC_ROOT_DISPLAY_NAME } from "../../utils/pathDisplay";
 import { isMacPlatform } from "../../utils/platform";
 
+/** 즐겨찾기·자주 쓰는 위치·최근 위치 사이드바. 접으면 아이콘 레일만 보인다. */
 export const FavoritesPanel: React.FC = () => {
   const favorites = useFavoriteStore((s) => s.favorites);
   const addFavorite = useFavoriteStore((s) => s.addFavorite);
@@ -45,6 +46,7 @@ export const FavoritesPanel: React.FC = () => {
   };
 
   const handleAddCurrent = () => {
+    // 렌더 시점의 값이 아니라 클릭 시점의 활성 패널을 읽는다
     const state = usePanelStore.getState();
     const panel =
       state.activePanel === "left" ? state.leftPanel : state.rightPanel;
@@ -66,9 +68,11 @@ export const FavoritesPanel: React.FC = () => {
   const sorted = [...favorites].sort((a, b) => a.order - b.order);
   const frequentLocations = getFrequentLocations(locations, 4);
   const frequentPaths = new Set(frequentLocations.map((location) => location.path));
+  // 자주 쓰는 위치와 겹치는 항목은 최근 목록에서 뺀다
   const recentLocations = getRecentLocations(locations, 8)
     .filter((location) => !frequentPaths.has(location.path))
     .slice(0, 6);
+  // macOS에서만 루트("/")로 가는 항목을 보여준다
   const showMacintoshHdLocation = isMacPlatform();
 
   const renderLocationSection = (

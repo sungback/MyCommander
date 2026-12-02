@@ -1,3 +1,4 @@
+// 백엔드 파일 감시 대상을 패널 경로에 맞추고, filesystem-changed 이벤트를 모아 영향 받은 패널만 갱신한다.
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef } from "react";
 import { usePanelStore } from "../store/panelStore";
@@ -12,6 +13,7 @@ import { showTransientToast } from "../store/toastStore";
 import { useFileSystem } from "./useFileSystem";
 import { getPathDirectoryName, normalizePathForComparison } from "../utils/path";
 
+// 짧은 시간에 몰려오는 변경 이벤트를 한 번의 갱신으로 합치는 대기 시간.
 const REFRESH_DEBOUNCE_MS = 120;
 
 interface FileSystemChangedPayload {
@@ -19,12 +21,14 @@ interface FileSystemChangedPayload {
   paths?: string[];
 }
 
+// 정렬해서 만든 서명으로 경로 순서만 바뀐 경우에는 감시 대상을 다시 보내지 않는다.
 const buildWatchSignature = (paths: string[]) =>
   paths
     .map((path) => normalizePathForComparison(path))
     .sort()
     .join("|");
 
+/** 양쪽 패널의 폴더 변경을 감시하고 변경 시 패널을 갱신한다. */
 export const useDirectoryWatch = () => {
   const fs = useFileSystem();
   const leftPanel = usePanelStore((state) => state.leftPanel);
@@ -100,6 +104,7 @@ export const useDirectoryWatch = () => {
         pendingPaths.clear();
         pendingDirectories.clear();
 
+        // 변경이 있으면 이전 git 상태 조회 실패 기록을 지워 다시 시도할 수 있게 한다.
         const { clearFailure } = useGitStatusStore.getState();
         for (const dir of directories) {
           clearFailure(dir);
@@ -123,6 +128,7 @@ export const useDirectoryWatch = () => {
           queueDirectory(directory);
         }
 
+        // 변경된 경로는 항목 자체와 자신·부모 폴더를 모두 갱신 대상으로 삼는다(폴더 항목의 이름·크기 표시가 부모 목록에 있기 때문).
         for (const changedPath of event.payload.paths ?? []) {
           queuePath(changedPath);
           queueDirectory(changedPath);
@@ -155,6 +161,7 @@ export const useDirectoryWatch = () => {
     };
   }, []);
 
+  // 언마운트 시 백엔드 감시를 모두 해제한다.
   useEffect(
     () => () => {
       void fs.syncWatchedDirectories([]).catch((error) => {

@@ -1,3 +1,4 @@
+// 앱 전체에서 한 번에 하나만 열리는 대화상자와 그 입력 데이터를 관리하는 스토어.
 import { create } from "zustand";
 import type { FileCompareTargets } from "../features/fileCompare";
 import { MultiRenameSession } from "../features/multiRename";
@@ -6,6 +7,7 @@ import { FileEntry } from "../types/file";
 export type WildcardSelectMode = "select" | "unselect";
 export type ChecksumDialogMode = "generate" | "verify";
 
+// null이면 열린 대화상자가 없다.
 export type DialogType =
   | "copy"
   | "move"
@@ -38,6 +40,7 @@ export interface DialogTarget {
   entry?: FileEntry;
 }
 
+// 드래그 앤 드롭으로 시작한 복사 요청(대화상자에서 확인 후 실행).
 export interface DragCopyRequest {
   sourcePanelId: "left" | "right";
   targetPanelId: "left" | "right";
@@ -46,11 +49,13 @@ export interface DragCopyRequest {
 }
 
 export interface DialogState {
+  // 대화상자별 입력 데이터. 열기 함수가 관련 없는 값을 함께 비워 이전 값이 남지 않게 한다.
   openDialog: DialogType;
   dialogTarget: DialogTarget | null;
   dragCopyRequest: DragCopyRequest | null;
   multiRenameSession: MultiRenameSession | null;
   fileCompareTargets: FileCompareTargets | null;
+  // 클립보드 붙여넣기(openPasteDialog)로 연 복사/이동 대화상자인지 여부.
   isPasteMode: boolean;
   wildcardMode: WildcardSelectMode;
   checksumMode: ChecksumDialogMode;
@@ -76,6 +81,7 @@ export const getCopyMoveDialogKind = (
   dialog: DialogType
 ): CopyMoveDialogType | null => (isCopyMoveDialog(dialog) ? dialog : null);
 
+// 붙여넣기로 연 복사/이동 대화상자인지 확인한다.
 export const isPasteCopyMoveDialogState = (
   state: Pick<DialogState, "openDialog" | "isPasteMode">
 ) => state.isPasteMode && isCopyMoveDialog(state.openDialog);

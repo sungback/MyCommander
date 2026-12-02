@@ -18,6 +18,7 @@ interface PanelStatusProps {
   availableSpace: number | null | undefined;
 }
 
+// ".." 항목은 제외하고 개수를 센다. 선택 항목 중 크기를 모르는 것이 있으면 합계 대신 "Calculating..."을 보인다.
 const getPanelSummary = (panel: PanelState) => {
   const visibleEntries = panel.files.filter((entry) => entry.name !== "..");
   const selectedEntries = visibleEntries.filter((entry) =>
@@ -42,6 +43,7 @@ const getPanelSummary = (panel: PanelState) => {
   return `${visibleEntries.length} items`;
 };
 
+// undefined = 아직 조회 중, null = 조회 실패/알 수 없음
 const getAvailableSpaceText = (availableSpace: number | null | undefined) => {
   if (availableSpace === undefined) {
     return "Loading...";
@@ -97,6 +99,7 @@ const OperationButton: React.FC<OperationButtonConfig> = ({
   </button>
 );
 
+/** 패널별 항목 수·여유 공간, 명령줄 입력, 하단 기능 버튼을 보여주는 하단 바. */
 export const StatusBar: React.FC = () => {
   const activePanelId = usePanelStore((s) => s.activePanel);
   const leftPanel = usePanelStore((s) => s.leftPanel);
@@ -123,6 +126,8 @@ export const StatusBar: React.FC = () => {
     })
   );
 
+  // 경로가 바뀌거나 파일 수가 변하면 여유 공간을 다시 조회한다.
+  // cancelled로 늦게 도착한 이전 경로의 응답이 최신 값을 덮어쓰지 않게 한다.
   useEffect(() => {
     let cancelled = false;
 
@@ -182,6 +187,7 @@ export const StatusBar: React.FC = () => {
               return;
             }
 
+            // 명령은 활성 패널의 폴더에서 실행된다
             void appCommands.runCommandInCurrentPath(nextCommand, activePanelId);
             setCommandValue("");
           }}

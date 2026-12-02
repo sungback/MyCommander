@@ -1,3 +1,4 @@
+// 상세 보기의 열 머리글: 정렬 전환과 크기·날짜 열 너비 조절을 담당한다.
 import React, { useState } from "react";
 import { SortField, SortDirection } from "../../types/file";
 import { ArrowUp, ArrowDown } from "lucide-react";
@@ -10,11 +11,13 @@ interface ColumnHeaderProps {
   onSort: (field: SortField) => void;
 }
 
+/** 정렬 기준 표시와 크기·날짜 열의 드래그 리사이즈 핸들을 제공한다. */
 export const ColumnHeader: React.FC<ColumnHeaderProps> = ({
   sortField,
   sortDirection,
   onSort,
 }) => {
+  // 리사이즈 중에는 포인터가 핸들 밖으로 나가도 col-resize 커서를 유지하기 위한 상태.
   const [resizingColumn, setResizingColumn] = useState<"size" | "date" | null>(null);
 
   const renderSortIcon = (field: SortField) => {
@@ -30,6 +33,7 @@ export const ColumnHeader: React.FC<ColumnHeaderProps> = ({
     column: "size" | "date",
     event: React.MouseEvent
   ) => {
+    // 핸들 클릭이 헤더의 정렬 클릭으로 번지지 않게 막는다.
     event.preventDefault();
     event.stopPropagation();
 
@@ -40,6 +44,7 @@ export const ColumnHeader: React.FC<ColumnHeaderProps> = ({
 
     setResizingColumn(column);
 
+    // 드래그 시작 시점의 너비를 기준으로 이동량을 더해, 이벤트마다 누적 오차가 생기지 않게 한다.
     const onMouseMove = (moveEvent: MouseEvent) => {
       moveEvent.preventDefault();
       const deltaX = moveEvent.clientX - startX;
@@ -52,6 +57,7 @@ export const ColumnHeader: React.FC<ColumnHeaderProps> = ({
       window.removeEventListener("mouseup", onMouseUp);
     };
 
+    // 핸들 밖으로 벗어나도 드래그가 이어지도록 window에 등록한다.
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
   };

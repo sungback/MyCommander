@@ -1,3 +1,4 @@
+// ZIP 압축·해제·미리보기 Tauri 명령 진입점. 실제 처리는 하위 모듈(create/extract/preview/paths)이 맡는다.
 mod create;
 mod extract;
 mod paths;
@@ -24,12 +25,14 @@ pub(crate) use paths::{
     validate_zip_source_directory,
 };
 
+// 진행 중인 압축 작업의 취소 플래그. 한 번에 하나의 압축만 허용하며, 없으면 None이다.
 static ZIP_OPERATION_STATE: OnceLock<Mutex<Option<Arc<AtomicBool>>>> = OnceLock::new();
 
 fn zip_operation_state() -> &'static Mutex<Option<Arc<AtomicBool>>> {
     ZIP_OPERATION_STATE.get_or_init(|| Mutex::new(None))
 }
 
+// 압축 작업 시작을 등록한다. 이미 진행 중이면 두 작업이 취소 플래그를 공유하지 않도록 거부한다.
 fn begin_zip_operation() -> Result<Arc<AtomicBool>, String> {
     let mut state = zip_operation_state()
         .lock()
@@ -44,6 +47,7 @@ fn begin_zip_operation() -> Result<Arc<AtomicBool>, String> {
     Ok(cancel_flag)
 }
 
+// 같은 플래그(ptr_eq)일 때만 비운다. 늦게 끝난 이전 작업이 새 작업의 등록을 지우지 않게 하기 위해서이다.
 fn end_zip_operation(cancel_flag: &Arc<AtomicBool>) {
     if let Ok(mut state) = zip_operation_state().lock() {
         if state
@@ -55,6 +59,7 @@ fn end_zip_operation(cancel_flag: &Arc<AtomicBool>) {
     }
 }
 
+// 해제는 취소 대상이 아니므로 작업 상태를 등록하지 않는다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn extract_zip(path: String) -> Result<String, String> {
     tokio::task::spawn_blocking(move || extract_zip_archive(&path))
@@ -92,6 +97,7 @@ pub async fn create_zip_from_paths(
     .map_err(|e| e.to_string())?
 }
 
+/// 진행 중인 압축에 취소를 요청한다. 플래그만 세우며, 실제 중단은 압축 루프가 확인할 때 일어난다.
 #[tauri::command(rename_all = "snake_case")]
 pub fn cancel_zip_operation() -> Result<(), String> {
     let state = zip_operation_state()

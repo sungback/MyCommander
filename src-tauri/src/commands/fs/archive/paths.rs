@@ -1,3 +1,4 @@
+// ZIP 작업용 경로 도우미: 겹치지 않는 이름 생성, 항목 이름 디코딩, 경로 탈출 검사.
 use std::path::{Path, PathBuf};
 
 pub(crate) fn validate_zip_source_directory(path: &str) -> Result<PathBuf, String> {
@@ -9,6 +10,8 @@ pub(crate) fn validate_zip_source_directory(path: &str) -> Result<PathBuf, Strin
     Ok(source_dir)
 }
 
+// 기존 파일·폴더를 덮어쓰지 않도록 "이름", "이름 2", "이름 3"... 순으로 비어 있는 경로를 고른다.
+// (get_unique_archive_path 계열도 같은 방식)
 pub(crate) fn get_unique_extraction_dir(archive_path: &Path) -> Result<PathBuf, String> {
     let parent_dir = archive_path.parent().ok_or_else(|| {
         format!(
@@ -88,6 +91,7 @@ pub(crate) fn get_unique_archive_path_named(
     Err(format!("Could not find a unique archive path for {stem}"))
 }
 
+// 압축 중에 쓰는 숨김 임시 경로(`.이름.zip.partial`). 완료 전의 불완전한 ZIP이 목록에 보이지 않게 한다.
 pub(crate) fn get_hidden_temp_archive_path(archive_path: &Path) -> Result<PathBuf, String> {
     let parent_dir = archive_path.parent().ok_or_else(|| {
         format!(
@@ -119,6 +123,7 @@ pub(crate) fn get_hidden_temp_archive_path(archive_path: &Path) -> Result<PathBu
     ))
 }
 
+/// ZIP 항목 이름을 UTF-8로 해석하고, 실패하면 EUC-KR(옛 한글 Windows 압축)로 시도한다. 둘 다 안 되면 zip 크레이트가 준 이름을 쓴다.
 pub(crate) fn decode_zip_entry_name(raw: &[u8], fallback: &str) -> String {
     if let Ok(utf8_str) = std::str::from_utf8(raw) {
         return utf8_str.to_string();
@@ -132,6 +137,8 @@ pub(crate) fn decode_zip_entry_name(raw: &[u8], fallback: &str) -> String {
     fallback.to_string()
 }
 
+/// 항목 이름이 해제 폴더 밖을 가리키지 않을 때만 상대 경로로 돌려준다.
+/// NUL 문자, 절대 경로·드라이브 접두사, 루트 위로 올라가는 `..`는 거부하고, 역슬래시는 `/`로 바꿔 검사한다.
 pub(crate) fn safe_enclosed_path(decoded_name: &str) -> Option<PathBuf> {
     if decoded_name.contains('\0') {
         return None;
@@ -153,6 +160,7 @@ pub(crate) fn safe_enclosed_path(decoded_name: &str) -> Option<PathBuf> {
         }
     }
 
+    // 실제 이름 구성 요소가 하나도 없으면(빈 이름, "." 등) 해제할 대상이 아니다.
     if depth == 0 {
         return None;
     }

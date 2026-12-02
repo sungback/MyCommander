@@ -1,3 +1,4 @@
+// 한 패널의 파일 목록 컨테이너: 확장 폴더·선택·키보드·드래그·가상 스크롤 훅을 조합해 행을 그린다.
 import React, { useRef } from "react";
 import { FileEntry, ViewMode } from "../../types/file";
 import { useFileSystem } from "../../hooks/useFileSystem";
@@ -31,6 +32,7 @@ interface FileListProps {
   setCursorIndex: (idx: number) => void;
 }
 
+/** 패널의 파일 목록. 상태는 훅들이 갖고 여기서는 행 계산(visibleRows)과 이벤트 연결만 한다. */
 export const FileList: React.FC<FileListProps> = ({
   currentPath,
   accessPath,
@@ -83,9 +85,11 @@ export const FileList: React.FC<FileListProps> = ({
       };
     })
   );
+  // 탭이 새로고침될 때마다 바뀌는 값. Git 상태와 확장 폴더 목록을 다시 읽는 신호로 쓴다.
   const refreshKey = activeTab?.lastUpdated ?? 0;
   const { gitStatus } = useGitStatus(accessPath, refreshKey);
   const clipboard = useClipboardStore((s) => s.clipboard);
+  // 복사가 아니라 잘라내기일 때만 행을 흐리게 표시한다.
   const cutPaths = clipboard?.operation === "cut"
     ? new Set(clipboard.paths)
     : null;
@@ -115,6 +119,7 @@ export const FileList: React.FC<FileListProps> = ({
     focusContainer,
   });
 
+  // 루트 항목과 확장된 하위 항목을 합친 평면 행 목록. 선택·키보드·드래그의 인덱스 기준이다.
   const visibleRows = getVisibleRows({
     entries: files,
     expandedPaths,
@@ -207,6 +212,7 @@ export const FileList: React.FC<FileListProps> = ({
             dropUiState.isPanelHovered && dropUiState.dropTargetPath && !dropUiState.isDropAllowed,
         }
       )}
+      // 드래그 mouseup 때 포인터 아래 패널을 찾는 데 쓴다(getPanelIdFromElement).
       data-panel-id={panelId}
       role="listbox"
       aria-label={`${panelId} file list`}
@@ -216,6 +222,7 @@ export const FileList: React.FC<FileListProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       onClick={(event) => {
+        // 행이 아니라 빈 영역을 직접 클릭했을 때만 선택을 해제한다.
         if (event.target === event.currentTarget) {
           clearSelection(panelId);
           resetSelectionAnchor();

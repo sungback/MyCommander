@@ -1,3 +1,4 @@
+// 선택 항목의 이름·경로·크기·수정 시간을 보여 주는 읽기 전용 정보 대화상자.
 import * as Dialog from "@radix-ui/react-dialog";
 import type { DirectorySizeStatus, FileEntry } from "../../types/file";
 import { formatDate, formatSize } from "../../utils/format";
@@ -7,6 +8,7 @@ interface FileInfoDialogProps {
   onClose: () => void;
   infoEntry: FileEntry | null;
   infoSize: number | null;
+  // 폴더 크기의 정확도. 파일에는 쓰이지 않는다.
   infoSizeStatus?: DirectorySizeStatus;
   infoLoading: boolean;
   infoError: string | null;
@@ -33,6 +35,7 @@ const formatDirectorySize = (size: number | null, status?: DirectorySizeStatus) 
   }
 };
 
+/** 항목 정보 표시 대화상자. 크기 계산 중·오류 상태는 호출 쪽(useDialogInfo)이 넘겨준다. */
 export const FileInfoDialog = ({
   isOpen,
   onClose,
@@ -83,6 +86,7 @@ export const FileInfoDialog = ({
                           ? formatDirectorySize(infoSize, infoSizeStatus)
                           : formatSize(infoEntry.size)) || "Unknown"}
                 </p>
+                {/* limited는 권한이 없어 읽지 못한 항목을 뺀 하한값이라 따로 알린다. */}
                 {!infoLoading && !infoError && infoSizeStatus === "limited" ? (
                   <p className="text-xs text-text-secondary mt-1">
                     Excludes items without read permission.

@@ -1,8 +1,10 @@
+// 파일 미리보기 읽기: 크기 한도, 민감 경로 차단, 텍스트 인코딩 판별.
 use encoding_rs::EUC_KR;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+// 한도 없이 요청하면 앞부분만 읽고 잘라 보여 주며(오류 아님), 명시한 한도는 상한으로 제한한다.
 const MAX_PREVIEW_BYTES: u64 = 100 * 1024;
 const MAX_EXPLICIT_PREVIEW_BYTES: u64 = 5 * 1024 * 1024;
 const MAX_BINARY_PREVIEW_BYTES: u64 = 20 * 1024 * 1024;
@@ -22,6 +24,7 @@ pub async fn read_file_binary(
         .map(tauri::ipc::Response::new)
 }
 
+// enforce가 true이면 한도를 넘는 파일은 오류로 거부하고, false이면 한도까지만 읽고 자른다.
 #[derive(Clone, Copy)]
 struct PreviewReadLimit {
     bytes: u64,
@@ -59,6 +62,7 @@ fn read_preview_file_content(path: &Path, limit: PreviewReadLimit) -> Result<Str
     let file = fs::File::open(&path).map_err(|e| e.to_string())?;
 
     let mut buffer = Vec::new();
+    // enforce일 때는 1바이트 더 읽어 한도 초과 여부만 판단한다(큰 파일 전체를 메모리에 올리지 않기 위해서이다).
     let read_limit = limit.bytes + u64::from(limit.enforce);
     file.take(read_limit)
         .read_to_end(&mut buffer)
@@ -113,6 +117,7 @@ pub(crate) fn read_preview_file_binary_for_test(
     read_preview_file_binary(path, binary_preview_read_limit(max_bytes))
 }
 
+// 먼저 canonicalize해 심볼릭 링크를 풀고, 실제 대상 경로로 차단 여부를 판단한다(링크로 우회하는 것을 막는다).
 pub(super) fn validate_preview_read_path(path: &Path) -> Result<PathBuf, String> {
     let resolved_path = path.canonicalize().map_err(|e| e.to_string())?;
 
@@ -141,6 +146,8 @@ fn is_asset_denied_home_path(path: &Path) -> bool {
         .is_some_and(|home_dir| path_matches_denied_home_path(path, &home_dir))
 }
 
+// 홈 폴더 아래의 인증 정보 위치(.ssh, .gnupg, .aws, .kube, Library/Keychains)를 차단한다.
+// 홈 경로는 원본과 canonicalize 결과 둘 다 비교한다.
 pub(crate) fn path_matches_denied_home_path(path: &Path, home_dir: &Path) -> bool {
     let Ok(relative_path) = path.strip_prefix(home_dir) else {
         return false;
@@ -167,6 +174,7 @@ pub(crate) fn path_matches_denied_home_path(path: &Path, home_dir: &Path) -> boo
         && components[1].eq_ignore_ascii_case("Keychains")
 }
 
+// 판별 순서: UTF-16 BOM -> BOM 없는 UTF-16 추정 -> UTF-8 -> EUC-KR(한글이 실제로 나올 때만) -> 손실 UTF-8.
 pub(crate) fn decode_preview_bytes(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xFF, 0xFE]) {
         return decode_utf16_bytes(&bytes[2..], true);
@@ -215,6 +223,7 @@ fn looks_like_utf16_be(bytes: &[u8]) -> bool {
     looks_like_utf16_with_zero_stride(bytes, false)
 }
 
+// 앞 64바이트에서 한쪽 바이트가 대부분 0이고 다른 쪽이 출력 가능한 ASCII이면 BOM 없는 UTF-16으로 본다.
 #[allow(clippy::chunks_exact_to_as_chunks)]
 fn looks_like_utf16_with_zero_stride(bytes: &[u8], zero_on_odd: bool) -> bool {
     let sample_len = bytes.len().min(64);
@@ -252,6 +261,7 @@ fn looks_like_utf16_with_zero_stride(bytes: &[u8], zero_on_odd: bool) -> bool {
     zero_matches * 2 >= pair_count && printable_matches * 2 >= pair_count
 }
 
+// EUC-KR로 오류 없이 해석되고 한글이 포함될 때만 채택한다. 임의의 바이너리를 한글로 잘못 읽는 것을 줄이기 위해서이다.
 fn try_decode_korean_legacy_text(bytes: &[u8]) -> Option<String> {
     let (decoded, _, had_errors) = EUC_KR.decode(bytes);
     if had_errors {

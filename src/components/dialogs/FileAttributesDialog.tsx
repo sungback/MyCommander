@@ -76,6 +76,7 @@ export const FileAttributesDialog: React.FC = () => {
         nextModifiedMs = parsed;
       }
     }
+    // null은 "바꾸지 않음"을 뜻한다.
     const nextReadOnly = readOnly !== attributes.readOnly ? readOnly : null;
 
     if (nextModifiedMs === null && nextReadOnly === null) {
@@ -98,6 +99,7 @@ export const FileAttributesDialog: React.FC = () => {
     }
   };
 
+  // 심볼릭 링크는 편집을 막고 저장 버튼도 비활성화한다.
   const isEditable = attributes !== null && !attributes.isSymlink;
 
   return (

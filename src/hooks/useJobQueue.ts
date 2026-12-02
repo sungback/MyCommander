@@ -1,3 +1,4 @@
+// 백엔드 작업 큐 상태를 앱에 연결한다: 시작 시 복원, job-updated 수신, 작업 종료 후 패널 갱신.
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef } from "react";
 import { useFileSystem } from "./useFileSystem";
@@ -11,10 +12,12 @@ import {
   removeDeletedPathsFromVisiblePanels,
 } from "../store/panelRefresh";
 
+/** 작업 목록을 복원하고 job-updated 이벤트로 스토어·패널·이동 되돌리기 기록을 갱신한다. */
 export const useJobQueue = () => {
   const { listJobs } = useFileSystem();
   const hydrateJobs = useJobStore((state) => state.hydrateJobs);
   const upsertJob = useJobStore((state) => state.upsertJob);
+  // 같은 상태의 이벤트가 반복돼도 종료 처리(패널 갱신 등)를 한 번만 하기 위해 작업별 마지막 상태를 기억한다.
   const jobStatusRef = useRef<Record<string, JobRecord["status"]>>({});
 
   useEffect(() => {
@@ -28,6 +31,7 @@ export const useJobQueue = () => {
           jobStatusRef.current = Object.fromEntries(
             jobs.map((job) => [job.id, job.status])
           );
+          // 앱을 다시 켰을 때 대기/실행 중인 작업이 있으면 진행 대화상자를 연다(다른 대화상자가 없을 때만).
           const shouldOpenProgress = jobs.some(
             (job) =>
               job.status === "queued" ||
@@ -65,6 +69,7 @@ export const useJobQueue = () => {
         return;
       }
 
+      // 이동은 완료된 경우에만 되돌리기 기록을 확정하고, 실패·취소면 버린다.
       if (job.kind === "move") {
         const undoStore = useFileOperationUndoStore.getState();
         if (job.status === "completed") {
@@ -78,6 +83,7 @@ export const useJobQueue = () => {
         return;
       }
 
+      // 삭제는 영향 받은 항목을 먼저 패널에서 제거한 뒤 갱신한다.
       if (job.kind === "delete" && job.result.affectedEntryPaths.length > 0) {
         removeDeletedPathsFromVisiblePanels(job.result.affectedEntryPaths);
         refreshPanelsForEntryPaths(

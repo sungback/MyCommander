@@ -1,3 +1,5 @@
+//! 파일 목록 우클릭 네이티브 메뉴. 항목 id 상수는 메뉴 이벤트를 처리하는 쪽과 값이 일치해야 한다.
+
 use serde::Deserialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{LogicalPosition, Position, Window};
@@ -27,15 +29,18 @@ const CONTEXT_EXTRACT_ZIP_MENU_LABEL: &str = "압축 해제";
 pub struct ShowContextMenuRequest {
     pub x: f64,
     pub y: f64,
+    // true면 항목 메뉴, false면 빈 영역(배경) 메뉴를 연다. can_* 값은 항목을 숨기지 않고 활성 여부만 정한다.
     pub has_target_item: bool,
     pub can_rename: bool,
     pub can_normalize_filename: bool,
     pub can_calculate_size: bool,
+    // 계산 중이면 "용량 계산" 항목이 "용량 계산 취소"로 바뀐다.
     pub is_calculating_size: bool,
     pub can_create_zip: bool,
     pub can_extract_zip: bool,
 }
 
+// 플랫폼별 파일 관리자 이름이 다르므로 라벨을 cfg로 나눈다.
 #[cfg(target_os = "macos")]
 const OPEN_LOCATION_MENU_LABEL: &str = "Finder 열기";
 #[cfg(target_os = "windows")]
@@ -56,6 +61,7 @@ fn context_menu_separator(window: &Window) -> Result<PredefinedMenuItem<tauri::W
     PredefinedMenuItem::separator(window).map_err(|error| error.to_string())
 }
 
+/// 요청 좌표(논리 좌표)에 메뉴를 띄운다.
 #[tauri::command(rename_all = "snake_case")]
 pub fn show_context_menu(window: Window, request: ShowContextMenuRequest) -> Result<(), String> {
     let menu = if request.has_target_item {

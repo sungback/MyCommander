@@ -1,3 +1,4 @@
+// 즐겨찾기 폴더 목록을 localStorage에 보관하는 스토어.
 import { create } from "zustand";
 import { getPathDisplayName } from "../utils/pathDisplay";
 
@@ -5,6 +6,7 @@ export interface Favorite {
   id: string;
   name: string;
   path: string;
+  // 목록 안의 표시 순서. 삭제·재정렬 때마다 0부터 다시 매긴다.
   order: number;
 }
 
@@ -18,6 +20,7 @@ interface FavoriteState {
 
 const FAVORITES_STORAGE_KEY = "total-commander:favorites";
 
+// 저장 형식이 깨졌거나 예전 버전이어도 앱이 멈추지 않도록 유효한 항목만 복원한다.
 const readFavorites = (): Favorite[] => {
   if (typeof window === "undefined") return [];
   try {
@@ -56,6 +59,7 @@ export const useFavoriteStore = create<FavoriteState>((set) => ({
 
   addFavorite: (path, name) =>
     set((state) => {
+      // 같은 경로는 중복 등록하지 않는다.
       if (state.favorites.some((f) => f.path === path)) return state;
       const folderName = name ?? getPathDisplayName(path);
       const newFav: Favorite = {
@@ -93,6 +97,7 @@ export const useFavoriteStore = create<FavoriteState>((set) => ({
       const dragIndex = state.favorites.findIndex((f) => f.id === dragId);
       const dropIndex = state.favorites.findIndex((f) => f.id === dropId);
       if (dragIndex === -1 || dropIndex === -1) return state;
+      // 드래그한 항목을 빼서 드롭 대상 위치에 끼워 넣는다.
       const next = [...state.favorites];
       const [dragged] = next.splice(dragIndex, 1);
       next.splice(dropIndex, 0, dragged);

@@ -1,3 +1,5 @@
+//! 작업 큐 실행 엔진. 한 번에 한 작업만 실행하고, 진행 상태를 저장하며 "job-updated" 이벤트로 알린다.
+
 use super::super::fs as fs_api;
 use super::persistence::{now_ms, persist_job_engine_state};
 use super::state::JobEngineInner;
@@ -13,6 +15,7 @@ mod execution_runner;
 
 pub(crate) use execution_retry::build_retry_submission;
 
+/// 프런트엔드(useJobQueue)가 듣는 "job-updated" 이벤트를 보낸다.
 pub(crate) fn emit_job_update(app: &AppHandle, record: &JobRecord) {
     let _ = app.emit("job-updated", record);
 }
@@ -40,6 +43,7 @@ fn emit_job_progress_update(
             current_file: progress.current_file.clone(),
             unit: progress.unit.clone(),
         };
+        // 앱이 중간에 종료돼도 마지막 진행 상태가 남도록 저장한다. 저장 실패가 진행 표시를 막지는 않게 무시한다.
         let cloned = job.record.clone();
         let _ = persist_job_engine_state(app, &state);
         cloned
@@ -48,6 +52,7 @@ fn emit_job_progress_update(
     emit_job_update(app, &record);
 }
 
+/// 내부 제출 정보를 빼고 생성 순서대로 UI용 레코드만 돌려준다.
 pub(crate) fn public_records(inner: &JobEngineInner) -> Vec<JobRecord> {
     let mut jobs = inner
         .jobs
@@ -68,6 +73,7 @@ async fn execute_job(
     execution_runner::execute_job(app, inner, job_id, submission, cancel_flag).await
 }
 
+/// 실행 중인 작업이 없을 때만 큐 맨 앞 작업을 시작하고, 끝나면 스스로 다음 작업을 이어서 예약한다.
 pub(crate) fn schedule_next_job(app: AppHandle, inner: Arc<Mutex<JobEngineInner>>) {
     let next_job = {
         let mut state = match inner.lock() {
@@ -90,6 +96,7 @@ pub(crate) fn schedule_next_job(app: AppHandle, inner: Arc<Mutex<JobEngineInner>
             .entry(next_id.clone())
             .or_insert_with(|| Arc::new(AtomicBool::new(false)))
             .clone();
+        // 복원되었거나 재사용된 플래그가 켜져 있어도 시작 시에는 항상 해제한다.
         cancel_flag.store(false, Ordering::SeqCst);
 
         if let Some(job) = state.jobs.get_mut(&next_id) {
@@ -139,6 +146,7 @@ pub(crate) fn schedule_next_job(app: AppHandle, inner: Arc<Mutex<JobEngineInner>
                         job.record.error = None;
                     }
                     Err(error) => {
+                        // 취소는 별도 상태 없이, fs 모듈이 돌려주는 "Operation cancelled." 같은 오류 문구에 "cancel"이 있는지로 판별한다.
                         let is_cancelled = error.to_lowercase().contains("cancel");
                         job.record.status = if is_cancelled {
                             JobStatus::Cancelled

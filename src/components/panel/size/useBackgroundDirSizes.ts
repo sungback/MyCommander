@@ -1,3 +1,4 @@
+// 패널 폴더의 하위 폴더 크기를 백그라운드로 채운다: 먼저 빠른 추정, 이어서 조건이 맞으면 정확 계산(진행 이벤트 포함).
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useFileSystem } from "../../../hooks/useFileSystem";
@@ -68,6 +69,7 @@ const getEffectiveScanStartedAt = (requestedAt: number, startedAtMs: unknown) =>
     ? Math.min(requestedAt, startedAtMs)
     : requestedAt;
 
+/** 크기가 비었거나 오래된 하위 폴더를 워커 수 제한 아래에서 추정·정확 계산하고 패널 상태에 반영한다. */
 export const useBackgroundDirSizes = ({
   activeTabId,
   currentPath,
@@ -81,9 +83,13 @@ export const useBackgroundDirSizes = ({
   updateEntrySizeProgress,
 }: UseBackgroundDirSizesProps) => {
   const fs = useFileSystem();
+  // 스캔 ID 중복을 피하기 위한 일련번호(패널·시각과 함께 사용).
   const scanCounterRef = useRef(0);
+  // 이미 정확 계산을 시도한 항목 키. 같은 상태로 반복 스캔하지 않게 한다(경로·탭이 바뀌면 초기화).
   const attemptedExactKeysRef = useRef(new Set<string>());
+  // 경로별 마지막 정확 계산 완료 시각. stale 재스캔 쿨다운 계산에 쓴다.
   const lastExactFinishedAtRef = useRef(new Map<string, number>());
+  // 값 자체는 쓰지 않고, 증가시켜 정확 계산 effect를 다시 실행시키는 트리거.
   const [rescanTick, setRescanTick] = useState(0);
   const backgroundSchedulerRef = useRef<BackgroundSizeScheduler>(
     createScheduler()
@@ -161,6 +167,7 @@ export const useBackgroundDirSizes = ({
     let disposed = false;
     let unlisten: (() => void) | null = null;
 
+    // 이 훅이 시작한 스캔(activeExactScans에 등록된 scanId·경로)의 진행값만 반영한다.
     void listen<DirectorySizeProgressEvent>("dir-size-progress", (event) => {
       if (disposed || event.payload.completed) {
         return;
@@ -189,6 +196,7 @@ export const useBackgroundDirSizes = ({
 
   useEffect(() => {
     const scheduler = backgroundSchedulerRef.current;
+    // 1단계: 크기가 아직 없는 폴더를 빠르게 추정한다.
     const estimateOptions = getAutomaticEstimateOptions(currentPath);
     const pendingDirectories = files.filter(
       (entry) =>
@@ -271,6 +279,7 @@ export const useBackgroundDirSizes = ({
   ]);
 
   useEffect(() => {
+    // 2단계: 자동 계산이 허용된 경로에서만 정확 계산을 큐에 넣는다.
     if (!shouldAutoScanExactSizes(currentPath)) {
       return;
     }
@@ -346,6 +355,7 @@ export const useBackgroundDirSizes = ({
             }
 
             lastExactFinishedAtRef.current.set(queuedEntry.path, Date.now());
+            // 부분 결과는 settled로 기록해 같은 새로고침 주기에서 반복 스캔하지 않는다.
             if (result.isPartial) {
               scheduler.settledExactPaths.add(queuedEntry.path);
               updateEntrySizeEstimate(panelId, queuedEntry.path, result.size, "partial");
@@ -355,6 +365,7 @@ export const useBackgroundDirSizes = ({
                 queuedEntry.path,
                 result.size,
                 getEffectiveScanStartedAt(scanStartedAt, result.startedAtMs),
+                // 권한으로 못 읽은 항목이 있으면 하한값(limited)으로 확정한다.
                 result.inaccessibleCount > 0 ? "limited" : "exact"
               );
               // 이후 파일 변경으로 다시 stale이 되면 재스캔할 수 있도록 시도 기록을 비운다.

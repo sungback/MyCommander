@@ -1,3 +1,4 @@
+// 선택한 여러 항목에 마스크·찾아 바꾸기·카운터·대소문자 규칙을 적용해 미리 보고 한 번에 이름을 바꾸는 대화상자.
 import React, { useEffect } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { getErrorMessage, useFileSystem } from "../../hooks/useFileSystem";
@@ -17,6 +18,7 @@ const CASE_MODE_OPTIONS: Array<{ value: MultiRenameCaseMode; label: string }> = 
   { value: "title", label: "단어 첫 글자 대문자" },
 ];
 
+/** 일괄 이름 변경 대화상자. 미리보기 계산은 features/multiRename이 맡는다. */
 export const MultiRenameDialog: React.FC = () => {
   const { openDialog, multiRenameSession, closeDialog } = useDialogStore();
   const refreshPanel = usePanelStore((s) => s.refreshPanel);
@@ -43,6 +45,7 @@ export const MultiRenameDialog: React.FC = () => {
   const previewRows = multiRenameSession
     ? buildMultiRenamePreview(multiRenameSession, options)
     : [];
+  // 충돌이나 잘못된 이름이 하나라도 있으면 적용 버튼을 막고 아무 것도 바꾸지 않는다.
   const hasErrors = previewRows.some((row) => row.error !== null);
   const operations = getBatchRenameOperations(previewRows);
 
@@ -55,6 +58,7 @@ export const MultiRenameDialog: React.FC = () => {
       setIsSubmitting(true);
       setOperationError(null);
       await fs.applyBatchRename(operations);
+      // 성공한 뒤에만 닫고 패널을 갱신한다. 실패하면 대화상자를 유지해 오류를 보여 준다.
       closeDialog();
       refreshPanel(multiRenameSession.panelId);
     } catch (error) {

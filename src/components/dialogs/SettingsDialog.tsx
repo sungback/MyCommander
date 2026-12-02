@@ -10,6 +10,7 @@ import {
   DEFAULT_FONT_FAMILY,
 } from "../../constants/fontOptions";
 
+// 창 크기 프리셋 (너비x높이, 논리 픽셀)
 const WINDOW_PRESETS = [
   "800x600",
   "1024x768",
@@ -18,6 +19,7 @@ const WINDOW_PRESETS = [
   "1920x1080"
 ];
 
+/** 글자 크기·글꼴·패널 비율·창 크기와 업데이트 확인을 다루는 설정 다이얼로그. */
 export const SettingsDialog: React.FC = () => {
   const { openDialog, closeDialog } = useDialogStore();
   const settings = useSettingsStore();
@@ -29,6 +31,7 @@ export const SettingsDialog: React.FC = () => {
 
   const isOpen = openDialog === "settings";
 
+  // 입력은 문자열 초안으로 들고 있다가 저장 때만 store에 반영하므로, 열 때마다 저장값으로 되돌린다
   useEffect(() => {
     if (isOpen) {
       setFontSize(settings.fontSize.toString());
@@ -42,10 +45,12 @@ export const SettingsDialog: React.FC = () => {
     const parsedFontSize = parseInt(fontSize, 10);
     const parsedRatio = parseInt(panelLeftRatio, 10);
 
+    // 범위를 벗어난 값은 조용히 무시하고 기존 설정을 유지한다
     if (!isNaN(parsedFontSize) && parsedFontSize >= 10 && parsedFontSize <= 40) {
       settings.setFontSize(parsedFontSize);
     }
 
+    // 빈 값은 기본 글꼴을 뜻한다
     settings.setFontFamily(fontFamily);
     
     if (!isNaN(parsedRatio) && parsedRatio >= 10 && parsedRatio <= 90) {

@@ -1,3 +1,4 @@
+// 명령 팔레트 항목이 호출하는 실제 동작을 모아 반환한다. 대부분 팔레트를 먼저 닫고 대화상자·작업을 연다.
 import { useMemo } from "react";
 import { calculatePanelDirectories } from "../../../hooks/calculatePanelDirectories";
 import { getErrorMessage, useFileSystem } from "../../../hooks/useFileSystem";
@@ -26,6 +27,7 @@ import {
   type CommandPaletteActions,
 } from "./commandPaletteActions";
 
+/** 팔레트 동작 모음. isIdle이 true(팔레트 닫힘)이면 패널 변경으로 다시 계산하지 않는다(useDialogPanels). */
 export const useCommandPaletteActions = (
   isIdle: boolean
 ): CommandPaletteActions => {
@@ -66,6 +68,7 @@ export const useCommandPaletteActions = (
     () => getPrimaryCommandTarget(activePanel, activePanelId),
     [activePanel, activePanelId]
   );
+  // 실제 파일 접근용 경로. 화면에 보이는 currentPath와 다를 수 있다(심볼릭 링크·CloudStorage).
   const activeAccessPath = getPanelCommandPath(activePanel);
 
   return useMemo<CommandPaletteActions>(
@@ -117,6 +120,7 @@ export const useCommandPaletteActions = (
           return;
         }
         closeDialog();
+        // 앱 내부 클립보드에 먼저 담고, OS 클립보드 쓰기는 실패해도 내부 동작은 유지한다.
         setClipboard({
           paths: selectedPaths,
           operation: "copy",
@@ -135,6 +139,7 @@ export const useCommandPaletteActions = (
         }
         closeDialog();
         try {
+          // 압축은 작업 큐에 넣고 진행 대화상자로 보여 준다.
           const job = await submitZipSelectionJob(fs, selectedPaths, activePanel);
           upsertJob(job);
           setOpenDialog("progress");
@@ -189,6 +194,7 @@ export const useCommandPaletteActions = (
           window.alert(getErrorMessage(error, "Failed to open the editor."));
         }
       },
+      // 아래 openInfo·openAttributes·openRename·openPreview는 대상 항목이 있는 패널을 활성화한 뒤 연다.
       openInfo: () => {
         if (!primaryTarget) {
           return;
@@ -277,6 +283,7 @@ export const useCommandPaletteActions = (
       openTerminal: async () => {
         closeDialog();
         try {
+          // 표시 경로가 아닌 접근 경로로 연다.
           await fs.openInTerminal(activeAccessPath);
         } catch (error) {
           console.error("Failed to open terminal:", error);
@@ -289,6 +296,7 @@ export const useCommandPaletteActions = (
           showTransientToast("붙여넣을 항목이 없습니다.", { tone: "warning" });
           return;
         }
+        // 붙여넣기는 클립보드 작업 종류에 맞는 복사/이동 대화상자를 재사용한다.
         setOpenDialog(clipboard.operation === "copy" ? "copy" : "move");
       },
       swapPanels: () => {
@@ -323,6 +331,7 @@ export const useCommandPaletteActions = (
           showTransientToast("마지막 파일 작업을 되돌렸습니다.");
         } catch (error) {
           console.error("Failed to undo last file operation:", error);
+          // 실패해도 일부 변경이 남았을 수 있으므로 패널은 갱신한다.
           refreshPanelsForDirectories(refreshDirectories);
           showTransientToast(
             getErrorMessage(error, "파일 작업을 되돌리지 못했습니다."),

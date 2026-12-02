@@ -1,6 +1,8 @@
+// 파일 그룹별 아이콘·슬롯·CSS 클래스 정의. 실제 색상은 theme-tc-* 클래스가 테마 CSS에서 결정한다.
 import { Archive, File, FileText, Package } from "lucide-react";
 import type { EntryVisual, FileVisualGroup } from "./fileVisualTypes";
 
+// 그룹 -> 시각 정의. 인스톨러만 이름을 굵게(font-semibold) 표시하고 기본 파일은 굵기를 지정하지 않는다.
 export const FILE_VISUALS: Record<
   FileVisualGroup,
   EntryVisual
@@ -147,6 +149,7 @@ export const FILE_VISUALS: Record<
   },
 };
 
+// 숨김 파일 전용. 그룹 정의 대신 이 정의를 쓰고 숨김 overlay 클래스가 붙는다(확장자 라벨만 원래 그룹 기준).
 export const HIDDEN_FILE_VISUAL: EntryVisual = {
   group: "file-hidden",
   slot: "tc-file-hidden",

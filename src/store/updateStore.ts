@@ -1,3 +1,4 @@
+// 업데이트 확인(GitHub 릴리스)·건너뛰기·자동 업데이트 적용 상태를 관리하는 스토어.
 import { create } from "zustand";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import packageJson from "../../package.json";
@@ -10,6 +11,7 @@ export const STORAGE_KEY_LAST_CHECK = "mycommander-last-update-check";
 export const STORAGE_KEY_SKIPPED_VERSION = "mycommander-skipped-version";
 export const CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
 
+// idle: 아직 확인 안 함, latest: 이미 최신, available: 새 버전 있음.
 export type UpdateCheckStatus =
   | "idle"
   | "checking"
@@ -18,7 +20,9 @@ export type UpdateCheckStatus =
   | "error";
 
 export interface CheckUpdateOptions {
+  // 쿨다운과 "건너뛴 버전" 설정을 무시하고 확인한다(사용자가 직접 요청한 경우).
   force?: boolean;
+  // 오류나 최신 버전 결과로 대화상자를 띄우지 않는다(백그라운드 확인).
   silent?: boolean;
 }
 
@@ -28,6 +32,7 @@ export interface UpdateState {
   updateInfo: UpdateInfo | null;
   errorMessage: string | null;
   lastCheckedAt: number | null;
+  // 사용자가 "이 버전 건너뛰기"를 고른 버전. 강제 확인이 아니면 이 버전에 대해 대화상자를 띄우지 않는다.
   skippedVersion: string | null;
   isUpdating: boolean;
   updateStep: string | null;
@@ -35,6 +40,7 @@ export interface UpdateState {
   skipVersion: (version: string) => void;
   openDownloadUrl: () => Promise<void>;
   openReleasePage: () => Promise<void>;
+  // 성공하면 isUpdating을 해제하지 않고 "재시작 중" 단계로 둔다. 실패 시에만 해제하고 오류를 남긴다.
   applySelfUpdate: () => Promise<void>;
   reset: () => void;
 }

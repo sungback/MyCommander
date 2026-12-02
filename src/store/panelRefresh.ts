@@ -1,3 +1,4 @@
+// 파일 작업·감시 이벤트 뒤 패널을 다시 읽게 하고 폴더 크기 캐시를 무효화·stale 처리하는 공통 진입점.
 import { usePanelStore } from "./panelStore";
 import type { PanelState, PanelTabState } from "../types/file";
 import { syncPanelWithActiveTab } from "../utils/panelHelpers";
@@ -12,6 +13,7 @@ type PanelId = "left" | "right";
 type PanelKey = `${PanelId}Panel`;
 type PanelStoreSnapshot = ReturnType<typeof usePanelStore.getState>;
 
+// 이유에 따라 크기 캐시 처리가 달라진다("filesystem-changed"만 stale 유지, 나머지는 즉시 무효화).
 export type PanelRefreshReason =
   | "manual-refresh"
   | "file-operation"
@@ -23,6 +25,7 @@ export interface RefreshPanelsForChangesOptions {
   reason: PanelRefreshReason;
   directories?: string[];
   entryPaths?: string[];
+  // true면 entryPaths를 다시 읽기 전에 패널 목록·선택에서 먼저 제거한다(삭제 완료용).
   removeDeletedEntries?: boolean;
 }
 
@@ -42,6 +45,7 @@ const getNormalizedPanelPath = (path?: string | null) => {
   return normalizePathForComparison(path);
 };
 
+// 바뀐 탭이 없으면 같은 객체를 돌려줘 불필요한 리렌더를 막는다.
 const updatePanelTabs = (
   panelState: PanelState,
   updater: (tab: PanelTabState) => PanelTabState
@@ -59,6 +63,7 @@ const updatePanelTabs = (
   return changed ? syncPanelWithActiveTab({ ...panelState, tabs }) : panelState;
 };
 
+// 활성 탭뿐 아니라 양쪽 패널의 모든 탭에 적용한다. 같은 폴더를 보는 반대 패널·백그라운드 탭도 갱신해야 하기 때문이다.
 const updateTabsAcrossPanels = (
   state: PanelStoreSnapshot,
   updater: (tab: PanelTabState) => PanelTabState
@@ -128,6 +133,7 @@ const applyDirectoryRefresh = (directories: string[], reason: PanelRefreshReason
     const nestedPrefix = normalizedCurrentPath.endsWith("/")
       ? normalizedCurrentPath
       : `${normalizedCurrentPath}/`;
+    // 하위 폴더가 바뀌면 확장된 하위 목록을 다시 읽도록 버전을 올린다. 패널 files에는 루트 항목만 있다.
     const hasNestedChange = [...normalizedDirectories].some((directory) =>
       directory.startsWith(nestedPrefix)
     );
@@ -198,6 +204,7 @@ const applyEntryPathRefresh = (paths: string[], reason: PanelRefreshReason) => {
   });
 };
 
+// 삭제된 항목을 부모 폴더를 보는 탭의 목록·선택에서 바로 제거해 재조회 전 깜빡임을 막는다.
 const applyDeletedPathRemoval = (paths: string[]) => {
   const normalizedRemovedPaths = new Set(
     paths
@@ -250,6 +257,7 @@ const applyDeletedPathRemoval = (paths: string[]) => {
   });
 };
 
+/** 변경된 폴더·항목 경로에 맞춰 열린 패널을 갱신한다. 삭제 제거 → 항목 갱신 → 폴더 갱신 순서로 실행한다. */
 export const refreshPanelsForChanges = ({
   reason,
   directories = [],

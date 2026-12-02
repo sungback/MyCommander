@@ -1,3 +1,4 @@
+// ZIP 아카이브 목록 뷰. 트리 보기와 정렬 가능한 표 보기를 제공하며, 백엔드가 준 목록만 보여 줄 뿐 압축을 풀지 않는다.
 import React, { useMemo, useState, useCallback } from "react";
 import {
   Archive,
@@ -21,11 +22,13 @@ interface QuickPreviewZipViewProps {
 }
 
 type ViewMode = "tree" | "table";
+// 표 보기 전용 정렬 키. 트리 보기는 항상 폴더 우선, 이름순이다.
 type SortField = "path" | "size" | "compressedSize" | "modified";
 type SortDirection = "asc" | "desc";
 
 
 
+/** ZIP 미리보기 화면. archive.entries를 트리 또는 표로 보여 주고 이름 검색을 지원한다. */
 export const QuickPreviewZipView: React.FC<QuickPreviewZipViewProps> = ({
   archive,
 }) => {
@@ -40,6 +43,7 @@ export const QuickPreviewZipView: React.FC<QuickPreviewZipViewProps> = ({
   const [isCopied, setIsCopied] = useState(false);
 
   // Compression savings percentage
+  // 압축 후가 더 커진 경우 음수가 되지 않도록 0으로 맞춘다.
   const compressionRatio = useMemo(() => {
     if (archive.totalUncompressedSize <= 0) return 0;
     return Math.max(
@@ -56,6 +60,7 @@ export const QuickPreviewZipView: React.FC<QuickPreviewZipViewProps> = ({
   }, [archive.entries]);
 
   // Filtered & sorted flat list for Table view
+  // 검색은 경로 부분 일치(대소문자 무시)이며 표 보기에만 적용된다. 트리 보기의 필터링은 ZipTreeNodeItem이 한다.
   const filteredAndSortedEntries = useMemo(() => {
     let list = archive.entries;
 
@@ -73,6 +78,7 @@ export const QuickPreviewZipView: React.FC<QuickPreviewZipViewProps> = ({
       } else if (sortField === "compressedSize") {
         comparison = a.compressedSize - b.compressedSize;
       } else if (sortField === "modified") {
+        // modified는 문자열이라 사전순으로 비교한다.
         comparison = (a.modified ?? "").localeCompare(b.modified ?? "");
       }
       return sortDirection === "asc" ? comparison : -comparison;

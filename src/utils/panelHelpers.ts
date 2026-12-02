@@ -1,3 +1,4 @@
+// 패널·탭 상태를 만들고 갱신하는 순수 도우미. 모든 함수는 새 객체를 돌려주며 변경이 없으면 기존 객체를 그대로 유지한다.
 import {
   DirectorySizeStatus,
   FileEntry,
@@ -14,6 +15,7 @@ import {
   writePersistedPanelState,
 } from "../store/persistence";
 
+/** ".." 항목을 맨 위에 두고 폴더를 파일보다 앞에 둔 채 정렬한다. 이름순은 대소문자를 구분하지 않는다. */
 export const sortEntries = (
   entries: FileEntry[],
   field: SortField,
@@ -46,6 +48,7 @@ export const sortEntries = (
   return [...dirs.sort(sortFn), ...files.sort(sortFn)];
 };
 
+/** 목록이 바뀌어도 커서가 같은 경로의 항목에 머물게 한다. 항목이 사라졌으면 같은 인덱스 근처로 보정한다. */
 export const preserveCursorIndex = (
   currentFiles: FileEntry[],
   currentCursorIndex: number,
@@ -65,6 +68,7 @@ export const preserveCursorIndex = (
     : Math.min(currentCursorIndex, Math.max(0, sortedFiles.length - 1));
 };
 
+/** 플랫폼별 기본 시작 경로. Windows는 좌 C:\, 우 D:\로 나누고 그 외에는 루트 "/"다. */
 export const getDefaultPathForPanel = (id: PanelId) => {
   if (typeof navigator !== "undefined" && navigator.platform.toUpperCase().includes("MAC")) {
     return "/";
@@ -93,6 +97,7 @@ export const defaultTabState = (currentPath: string): PanelTabState => ({
   expandedChildrenVersion: 0,
 });
 
+/** 탭을 복제한다. 경로·정렬은 이어받고 선택·커서는 초기화한다. */
 export const cloneTabState = (tab: PanelTabState): PanelTabState => ({
   ...tab,
   id: createTabId(),
@@ -103,6 +108,10 @@ export const cloneTabState = (tab: PanelTabState): PanelTabState => ({
   expandedChildrenVersion: 0,
 });
 
+/**
+ * 패널 최상위의 경로·목록·커서 같은 필드를 활성 탭 값으로 맞춘다.
+ * 탭이 진짜 기준이고 최상위 필드는 그 복사본이므로, 탭을 바꾼 뒤에는 반드시 호출한다.
+ */
 export const syncPanelWithActiveTab = (panelState: PanelState): PanelState => {
   const fallbackTab = defaultTabState(getDefaultPathForPanel(panelState.id));
   const tabs = panelState.tabs.length > 0 ? panelState.tabs : [fallbackTab];
@@ -149,6 +158,7 @@ export const defaultPanelState = (id: PanelId, currentPath?: string): PanelState
   });
 };
 
+/** 저장된 패널 데이터로 패널을 복원한다. 파일 목록은 저장하지 않으므로 빈 상태로 시작하고 이후 다시 읽는다. */
 export const restorePersistedPanelState = (
   id: PanelId,
   persistedPanel?: PersistedPanelData,
@@ -196,8 +206,10 @@ export const restorePersistedPanelState = (
   });
 };
 
+// 크기 캐시·경로 매칭의 키. 한글 NFC/NFD 차이로 같은 폴더가 다른 키가 되지 않게 한다.
 export const normalizePathKey = (path: string) => path.normalize("NFC");
 
+/** 폴더 항목에 캐시된 크기를 입힌다. 상태 캐시가 없고 크기만 있으면 "exact"로 간주한다. */
 export const applyCachedSizes = (
   entries: FileEntry[],
   sizeCache: Record<string, number>,
@@ -269,6 +281,7 @@ export const updatePanelEntrySize = (
       return tab;
     }
 
+    // 계산 중에는 값이 계속 바뀌므로 재정렬하지 않는다. 그러면 행이 계속 튄다.
     if (tab.sortField === "size" && status !== "calculating") {
       const sortedFiles = sortEntries(files, tab.sortField, tab.sortDirection);
       const cursorIndex = preserveCursorIndex(tab.files, tab.cursorIndex, sortedFiles);
@@ -315,6 +328,7 @@ export const updatePanelEntrySizeStatus = (
   return changed ? syncPanelWithActiveTab({ ...panelState, tabs }) : panelState;
 };
 
+/** 현재 패널 상태를 localStorage에 저장한다. 접두어를 제거한 표시 경로로 저장하며 파일 목록·선택은 저장하지 않는다. */
 export const persistVisiblePanelState = (
   leftPanel: PanelState,
   rightPanel: PanelState,

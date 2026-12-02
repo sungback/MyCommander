@@ -1,3 +1,4 @@
+// 방문한 폴더 기록(최근·자주 가는 위치)을 localStorage에 보관하는 스토어.
 import { create } from "zustand";
 import { normalizePathForComparison } from "../utils/path";
 import { getPathDisplayName } from "../utils/pathDisplay";
@@ -44,6 +45,7 @@ const isLocationHistoryEntry = (value: unknown): value is LocationHistoryEntry =
   );
 };
 
+// 저장값이 깨졌거나 오래된 항목은 걸러내고 최신순·개수 제한을 다시 적용해 복원한다.
 const readLocations = (): LocationHistoryEntry[] => {
   if (typeof window === "undefined") {
     return [];
@@ -86,17 +88,20 @@ const writeLocations = (locations: LocationHistoryEntry[]) => {
   }
 };
 
+// 같은 폴더의 표기 차이(구분자·끝 슬래시·Windows 경로의 대소문자)를 한 항목으로 합치기 위한 비교 키.
 const normalizeLocationPath = (path: string) =>
   normalizePathForComparison(path.trim());
 
 const sortByLastVisited = (locations: LocationHistoryEntry[]) =>
   [...locations].sort((left, right) => right.lastVisited - left.lastVisited);
 
+/** 최근 방문순 위치 목록. */
 export const getRecentLocations = (
   locations: LocationHistoryEntry[],
   limit = 8
 ) => sortByLastVisited(locations).slice(0, limit);
 
+/** 2회 이상 방문한 위치를 방문 횟수순(같으면 최근순)으로 돌려준다. */
 export const getFrequentLocations = (
   locations: LocationHistoryEntry[],
   limit = 5
@@ -125,6 +130,7 @@ export const useLocationHistoryStore = create<LocationHistoryState>((set) => ({
       const fresh = state.locations.filter(
         (entry) => now - entry.lastVisited < MAX_ENTRY_AGE_MS
       );
+      // 기존 항목은 방문 횟수만 이어받고 경로·이름은 이번 값으로 갱신한다.
       const existing = fresh.find(
         (entry) => normalizeLocationPath(entry.path) === normalizedPath
       );

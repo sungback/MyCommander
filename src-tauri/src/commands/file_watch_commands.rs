@@ -1,3 +1,4 @@
+// 파일 시스템 감시: notify 이벤트를 모아 디바운스한 뒤 "filesystem-changed" 이벤트로 프런트엔드에 알린다.
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -7,8 +8,10 @@ use tauri::{AppHandle, Emitter, State};
 use tokio::sync::mpsc;
 use tokio::time::Duration;
 
+// 이벤트가 이 시간 동안 더 오지 않으면 한 번에 묶어 보낸다(연속 변경 시 갱신 폭주 방지).
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(200);
 
+/// Tauri 상태로 관리되는 감시자 보관소. 감시자는 첫 동기화 때 늦게 만든다.
 #[derive(Default)]
 pub struct FileWatcherState {
     inner: Mutex<FileWatcherManager>,
@@ -17,6 +20,7 @@ pub struct FileWatcherState {
 #[derive(Default)]
 struct FileWatcherManager {
     watcher: Option<RecommendedWatcher>,
+    // 현재 실제로 감시 중인 경로(정규화된 절대 경로). 다음 동기화 때 차이 계산에 쓴다.
     watched_paths: HashSet<PathBuf>,
     _event_tx: Option<mpsc::UnboundedSender<Event>>,
 }
@@ -24,10 +28,13 @@ struct FileWatcherManager {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FileSystemChangedPayload {
+    // 갱신할 디렉터리: 변경된 경로 자신과 그 부모를 모두 포함한다.
     directories: Vec<String>,
+    // 실제로 변경된 경로만 담는다.
     paths: Vec<String>,
 }
 
+/// 감시 대상을 `paths`와 같게 맞춘다. 이미 감시 중인 경로는 건드리지 않고 추가·제거분만 반영한다.
 #[tauri::command(rename_all = "snake_case")]
 pub fn sync_watched_directories(
     app: AppHandle,
@@ -86,6 +93,7 @@ fn build_watcher(
 
     let tx_clone = tx.clone();
     let watcher = notify::recommended_watcher(move |event: notify::Result<Event>| match event {
+        // 읽기·열기 같은 Access 이벤트는 목록 갱신 사유가 아니므로 버린다.
         Ok(event) if !matches!(event.kind, EventKind::Access(_)) => {
             let _ = tx_clone.send(event);
         }
@@ -97,6 +105,8 @@ fn build_watcher(
     Ok((watcher, tx))
 }
 
+// 첫 이벤트를 받으면 DEBOUNCE_DURATION 동안 조용해질 때까지 모은 뒤 한 번에 내보낸다.
+// 채널이 닫히면(None) 남은 이벤트를 내보내고 종료한다.
 async fn run_debounce_task(app: AppHandle, mut rx: mpsc::UnboundedReceiver<Event>) {
     let mut pending: Vec<Event> = Vec::new();
 
@@ -141,6 +151,8 @@ fn emit_batched_events(app: &AppHandle, events: Vec<Event>) {
     let _ = app.emit("filesystem-changed", payload);
 }
 
+// .git 내부와 Windows AppData 하위는 변경이 잦아 갱신 노이즈가 되므로 제외한다.
+// .git 폴더 자체는 생성·삭제만 통과시켜, 저장소가 생기고 사라지는 것은 반영한다.
 fn should_ignore_noisy_metadata_event_path(path: &Path, event_kind: &EventKind) -> bool {
     if is_windows_app_data_descendant(path) {
         return true;
@@ -176,6 +188,8 @@ fn is_vcs_metadata_name(name: &std::ffi::OsStr) -> bool {
     name.to_string_lossy().eq_ignore_ascii_case(".git")
 }
 
+// Windows 형태의 경로(백슬래시 또는 드라이브 문자)일 때만 판단한다.
+// 그래서 유닉스 경로에 AppData 폴더가 있어도 제외되지 않는다.
 fn is_windows_app_data_descendant(path: &Path) -> bool {
     let raw_path = path.to_string_lossy();
     let is_windows_like_path =
@@ -197,6 +211,8 @@ fn is_windows_app_data_descendant(path: &Path) -> bool {
         .is_some_and(|index| index + 1 < components.len())
 }
 
+// 빈 문자열, 상대 경로, 디렉터리가 아닌 경로는 감시 대상에서 뺀다.
+// 비교가 일관되도록 정규화하고, 실패하면 원래 경로를 쓴다.
 fn collect_watchable_paths(paths: Vec<String>) -> HashSet<PathBuf> {
     paths
         .into_iter()
@@ -216,6 +232,7 @@ fn collect_watchable_paths(paths: Vec<String>) -> HashSet<PathBuf> {
         .collect()
 }
 
+// 변경 경로가 폴더일 수도 있어 경로 자신과 부모를 모두 갱신 대상 디렉터리로 넣는다.
 fn collect_changed_directories_and_paths(event_paths: &[PathBuf]) -> (Vec<String>, Vec<String>) {
     let mut directory_set = HashSet::new();
     let mut path_set = HashSet::new();

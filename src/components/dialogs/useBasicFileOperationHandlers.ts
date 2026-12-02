@@ -19,6 +19,7 @@ interface UseBasicFileOperationHandlersArgs {
   setOperationError: (errorMessage: string | null) => void;
 }
 
+/** 새 폴더·새 파일·이름 변경·삭제 다이얼로그의 제출 동작을 모은 훅. */
 export const useBasicFileOperationHandlers = ({
   activePanel,
   dialogTarget,
@@ -38,6 +39,7 @@ export const useBasicFileOperationHandlers = ({
       return;
     }
 
+    // 표시 경로가 아니라 실제 접근 경로 기준으로 생성한다
     const panelPath = getPanelAccessPath(activePanel);
     const fullPath = joinPath(panelPath, inputValue);
 
@@ -80,6 +82,7 @@ export const useBasicFileOperationHandlers = ({
       const parentPath = getPathDirectoryName(sourcePath);
       const fullPath = parentPath ? joinPath(parentPath, targetName) : targetName;
       await fs.renameFile(sourcePath, fullPath);
+      // 이름 변경은 되돌리기 기록을 남긴다
       useFileOperationUndoStore
         .getState()
         .recordRenameUndo(sourcePath, fullPath);
@@ -95,6 +98,7 @@ export const useBasicFileOperationHandlers = ({
     }
   };
 
+  // permanent=false는 휴지통 이동, true는 영구 삭제. 삭제는 작업 큐로 넘기고 진행 다이얼로그로 전환한다.
   const submitDelete = async (permanent: boolean) => {
     if (selectedPaths.length === 0) {
       return;
@@ -113,6 +117,7 @@ export const useBasicFileOperationHandlers = ({
       setOpenDialog("progress");
     } catch (error) {
       console.error(error);
+      // 제출 실패 시 원래 확인 다이얼로그(휴지통/영구 삭제)로 돌아가 오류를 보여준다. 휴지통 실패를 영구 삭제로 바꾸지 않는다.
       setOpenDialog(permanent ? "permanentDelete" : "delete");
       setOperationError(
         getErrorMessage(error, "Failed to delete selected items.")

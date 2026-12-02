@@ -1,3 +1,4 @@
+// 백그라운드 작업(실행·대기·실패·완료)을 구역별로 보여 주고 취소·재시도·완료 목록 정리를 제공하는 작업 센터.
 import React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useDialogStore } from "../../../store/dialogStore";
@@ -8,6 +9,7 @@ import { JobDetailsPane } from "./JobDetailsPane";
 import type { JobCenterFilter, JobSortOrder } from "./jobCenterHelpers";
 import { shouldShowJobSection } from "./jobCenterHelpers";
 
+/** 작업 센터 대화상자. 필터·정렬·선택 상태는 대화상자 안에서만 유지한다. */
 export const JobCenterDialog: React.FC = () => {
   const { openDialog, closeDialog } = useDialogStore();
   const { cancelJob, clearFinishedJobs, retryJob } = useFileSystem();
@@ -22,6 +24,7 @@ export const JobCenterDialog: React.FC = () => {
   const [sortOrder, setSortOrder] = React.useState<JobSortOrder>("oldest");
   const [selectedJobId, setSelectedJobId] = React.useState<string | null>(null);
 
+  // 선택은 id만 저장하고 전체 목록에서 찾아, 작업 상태가 바뀌어도 상세가 최신 값을 보여 준다.
   const allJobs = useJobStore((state) => state.jobs);
   const selectedJob =
     selectedJobId !== null
@@ -29,6 +32,7 @@ export const JobCenterDialog: React.FC = () => {
       : null;
 
   const handleClearFinishedJobs = React.useCallback(() => {
+    // 백엔드 정리에 성공한 뒤에만 화면 목록을 비운다.
     void clearFinishedJobs()
       .then(() => {
         clearFinishedJobsLocal();

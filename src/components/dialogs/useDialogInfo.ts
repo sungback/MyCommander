@@ -19,8 +19,10 @@ interface UseDialogInfoArgs {
   fs: ReturnType<typeof useFileSystem>;
 }
 
+// 같은 밀리초에 시작한 스캔도 구분되도록 scanId에 붙이는 순번
 let infoScanSequence = 0;
 
+/** 정보 다이얼로그의 크기 표시용 훅. 폴더는 값이 없을 때만 크기 스캔을 실행한다. */
 export const useDialogInfo = ({
   openDialog,
   dialogTarget,
@@ -53,6 +55,7 @@ export const useDialogInfo = ({
       return;
     }
 
+    // 패널이 이미 크기를 알고 있으면 다시 계산하지 않는다
     if (infoEntry.size !== undefined && infoEntry.size !== null) {
       setInfoSize(infoEntry.size);
       setInfoSizeStatus(infoEntry.sizeStatus);
@@ -83,6 +86,7 @@ export const useDialogInfo = ({
           return;
         }
 
+        // 권한으로 못 읽은 항목이 있으면 하한값(limited)으로 표시한다
         const status = result.inaccessibleCount > 0 ? "limited" : "exact";
         setInfoSizeStatus(status);
         updateEntrySize(dialogTarget.panelId, infoEntry.path, result.size, undefined, status);

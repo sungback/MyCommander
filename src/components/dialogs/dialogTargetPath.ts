@@ -1,3 +1,4 @@
+// 복사·이동 대화상자가 쓰는 대상 파일 목록과 대상 경로 계산 도우미.
 import { ClipboardState } from "../../store/clipboardStore";
 import {
   DialogType,
@@ -10,6 +11,7 @@ import { isAbsolutePath, joinPath } from "../../utils/path";
 
 export { getPanelAccessPath };
 
+// 끝의 구분자를 떼고 마지막 경로 요소를 돌려준다(Windows·POSIX 구분자 모두 처리).
 export const getPathBaseName = (path: string) => {
   const normalized = path.replace(/[\\/]+$/, "");
   const parts = normalized.split(/[\\/]/).filter(Boolean);
@@ -28,6 +30,7 @@ export const getSelectedItemsText = (paths: string[]) => {
   } more file(s)`;
 };
 
+// 드래그 복사의 대상 경로. 요청에 경로가 비어 있으면 대상 패널의 실제 접근 경로를 쓴다.
 export const getDragCopyTargetPath = (
   dragCopyRequest: DragCopyRequest | null,
   leftPanel: PanelState,
@@ -54,6 +57,7 @@ interface SelectedPathsArgs {
   activePanel: PanelState;
 }
 
+// 대화상자가 처리할 원본 경로. 드래그 요청 > 붙여넣기(클립보드) > 활성 패널 선택 > 커서 항목 순으로 고른다.
 export const getSelectedPaths = ({
   openDialog,
   dragCopyRequest,
@@ -72,6 +76,7 @@ export const getSelectedPaths = ({
   const paths = Array.from(activePanel.selectedItems);
   if (paths.length === 0 && activePanel.files[activePanel.cursorIndex]) {
     const cursorFile = activePanel.files[activePanel.cursorIndex];
+    // ".."는 상위 이동용 항목이라 작업 대상에서 뺀다.
     if (cursorFile.name !== "..") {
       paths.push(cursorFile.path);
     }
@@ -90,6 +95,7 @@ interface ResolveTargetPathArgs {
   dragCopyTargetPath: string;
 }
 
+// 입력창 값을 실제 대상 경로로 바꾼다. 상대 경로는 기준 패널의 접근 경로에 붙인다.
 export const resolveTargetPath = ({
   inputValue,
   isPasteMode,
@@ -104,7 +110,9 @@ export const resolveTargetPath = ({
     return "";
   }
 
+  // 붙여넣기는 현재(활성) 패널 폴더로, 그 외에는 반대편 패널로 보낸다.
   const basePanel = isPasteMode ? activePanel : targetPanel;
+  // 입력값이 표시 경로(currentPath) 그대로면 접근 경로(resolvedPath)로 바꾼다. 한글 NFC/NFD 차이는 정규화해 비교한다.
   const directPath =
     trimmedValue.normalize("NFC") === basePanel.currentPath.normalize("NFC")
       ? getPanelAccessPath(basePanel)

@@ -3,6 +3,10 @@ import { useDragStore } from "../../store/dragStore";
 import { useFavoriteStore } from "../../store/favoriteStore";
 import { showTransientToast } from "../../store/toastStore";
 
+/**
+ * 패널 파일을 즐겨찾기 영역으로 끌어다 놓아 폴더를 추가하는 훅.
+ * HTML5 drag 이벤트가 아니라 dragStore와 document 마우스 이벤트로 위치를 판별한다.
+ */
 export const useFavoritesPanelDrop = () => {
   const addFavorite = useFavoriteStore((s) => s.addFavorite);
   const dragInfo = useDragStore((s) => s.dragInfo);
@@ -12,6 +16,7 @@ export const useFavoritesPanelDrop = () => {
   const [isDraggedFolderOverPanel, setIsDraggedFolderOverPanel] = useState(false);
 
   const draggedDirectoryPaths = dragInfo?.directoryPaths ?? [];
+  // 폴더가 하나라도 있어야 추가 가능. 파일만 끌면 거부 표시를 한다.
   const canDropDraggedFolders = dragInfo !== null && draggedDirectoryPaths.length > 0;
   const isInvalidExternalDrop = dragInfo !== null && draggedDirectoryPaths.length === 0;
 
@@ -43,6 +48,7 @@ export const useFavoritesPanelDrop = () => {
     };
 
     const handleMouseMove = (event: MouseEvent) => {
+      // 즐겨찾기 목록 내부 순서 변경 드래그는 폴더 추가로 처리하지 않는다
       if (dragIdRef.current) {
         return;
       }
@@ -70,6 +76,7 @@ export const useFavoritesPanelDrop = () => {
         return;
       }
 
+      // 이미 등록된 경로는 제외한다. 최신 목록이 필요하므로 getState()로 읽는다.
       const existingPaths = new Set(
         useFavoriteStore.getState().favorites.map((favorite) => favorite.path)
       );
@@ -95,6 +102,7 @@ export const useFavoritesPanelDrop = () => {
     };
 
     document.addEventListener("mousemove", handleMouseMove);
+    // capture 단계로 등록해 다른 요소가 mouseup을 막기 전에 받는다
     document.addEventListener("mouseup", handleMouseUp, true);
 
     return () => {

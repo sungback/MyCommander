@@ -1,3 +1,4 @@
+// 미리보기 렌더러들이 공유하는 모듈 인터페이스, 테마 색, HTML 도우미.
 export type MaybePromise<T> = T | Promise<T>;
 
 export interface TextHighlightResult {
@@ -5,6 +6,7 @@ export interface TextHighlightResult {
   language?: string;
 }
 
+// 아래 *RendererModule 인터페이스는 동적 import한 렌더러를 로더·핸들러가 같은 모양으로 다루게 한다.
 export interface TextHighlighterModule {
   highlightText: (content: string, extension: string) => MaybePromise<TextHighlightResult | null>;
   highlightSource: (content: string, renderExt: string) => MaybePromise<string | null>;
@@ -51,6 +53,7 @@ export interface ZipRendererModule {
   renderZip: (filePath: string) => MaybePromise<ZipRendererResult>;
 }
 
+// 확장자를 highlight.js 언어 이름으로 바꾼다. textHighlighter에서 등록한 언어만 쓸 수 있으며, toml은 ini로 근사한다.
 export const EXT_TO_LANG: Record<string, string> = {
   ts: "typescript",
   tsx: "typescript",
@@ -92,6 +95,7 @@ export const EXT_TO_LANG: Record<string, string> = {
   gql: "graphql",
 };
 
+// 노트북 렌더링·읽기 상한. MAX_NOTEBOOK_BYTES는 파일 읽기 단계에서, 나머지는 렌더링 단계에서 적용된다.
 export const MAX_NOTEBOOK_CELLS = 100;
 export const MAX_OUTPUT_BYTES = 50 * 1024;
 export const MAX_NOTEBOOK_BYTES = 5 * 1024 * 1024;
@@ -123,6 +127,7 @@ export interface PreviewTheme {
   errorForeground: string;
 }
 
+/** iframe srcDoc은 앱 CSS를 상속하지 않으므로, 현재 앱 테마에 맞는 색을 값으로 계산해 돌려준다. */
 export const getPreviewTheme = (): PreviewTheme => {
   const isDark = getAppTheme() === "dark";
 
@@ -147,6 +152,7 @@ export const getPreviewTheme = (): PreviewTheme => {
   };
 };
 
+/** 렌더러별 styles와 body를 공통 HTML 문서 틀로 감싼다. */
 export const buildPreviewHtmlDocument = ({
   styles,
   body,
@@ -168,11 +174,13 @@ ${styles}
 export const joinSource = (src: string | string[]): string =>
   Array.isArray(src) ? src.join("") : src;
 
+// 따옴표는 변환하지 않으므로 속성값에는 쓰지 않는다.
 export const escapeHtml = (value: string): string =>
   value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
+// ANSI 색상 시퀀스는 색을 입히지 않고 이스케이프 후 제거만 한다.
 export const ansiToHtml = (value: string): string =>
   escapeHtml(value).replace(/\x1b\[[0-9;]*m/g, "");

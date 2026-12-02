@@ -1,3 +1,4 @@
+// 검색 다이얼로그 조립부: 검색 실행·선택·복사/이동/삭제 훅과 하위 UI를 연결한다.
 import React, { useEffect } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Resizable } from "re-resizable";
@@ -13,9 +14,11 @@ import { usePersistentDialogSize } from "../usePersistentDialogSize";
 import { useSearchResultOperations } from "./useSearchResultOperations";
 import { useSearchResultSelection } from "./useSearchResultSelection";
 
+// 다이얼로그 크기를 localStorage에 기억하는 키
 const SEARCH_DIALOG_SIZE_KEY = "mycommander:search-dialog-size";
 const DEFAULT_DIALOG_SIZE = { width: 700, height: 560 };
 
+/** 검색 다이얼로그. 활성 패널을 검색 대상, 반대 패널을 복사/이동 기본 대상으로 쓴다. */
 export const SearchPreviewDialogs: React.FC = () => {
   const { openDialog, closeDialog } = useDialogStore();
   const fs = useFileSystem();
@@ -77,6 +80,7 @@ export const SearchPreviewDialogs: React.FC = () => {
     setSearchError,
   });
 
+  // 다이얼로그가 닫히면 이전 검색 결과와 작업 상태가 다음 열림에 남지 않도록 초기화
   useEffect(() => {
     if (openDialog !== "search") {
       resetSearchExecution();

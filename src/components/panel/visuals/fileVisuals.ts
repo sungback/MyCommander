@@ -1,3 +1,4 @@
+// 파일 항목을 아이콘·이름 스타일·확장자 배지로 변환하는 진입점(resolveEntryVisual).
 import { FileEntry } from "../../../types/file";
 import {
   APP_BUNDLE_EXTENSIONS,
@@ -40,6 +41,7 @@ export type {
 } from "./fileVisualTypes";
 export { getFileExtension } from "./fileVisualNames";
 
+// .tar.gz 같은 복합 확장자는 마지막 확장자(gz)만으로는 알 수 없어 접미사도 함께 검사한다.
 const isArchiveName = (name: string, extension: string | null) => {
   const lowerName = name.toLowerCase();
   return (
@@ -72,6 +74,7 @@ const getExtensionLabel = (name: string, group: EntryVisualGroup) => {
   return (FILENAME_LABEL_OVERRIDES[nameStem] ?? "FILE").toLowerCase();
 };
 
+// 확장자별 색상 지정이 없을 때 그룹 단위의 기본 배지 색상으로 대체한다.
 const getGroupFallbackExtensionClassName = (group: EntryVisualGroup) => {
   switch (group) {
     case "file-pdf":
@@ -126,6 +129,7 @@ const getExtensionLabelClassName = (name: string, group: EntryVisualGroup) => {
   return FILENAME_LABEL_CLASS_OVERRIDES[nameStem] ?? getGroupFallbackExtensionClassName(group);
 };
 
+// 판정 순서가 곧 우선순위다(이미지·압축·미디어·설치 파일이 코드·문서보다 먼저). 어느 것에도 안 맞으면 file-default.
 const getFileGroup = (entry: FileEntry): FileVisualGroup => {
   const extension = getFileExtension(entry.name);
   const nameStem = getNameStem(entry.name);
@@ -198,6 +202,7 @@ const withExtensionLabel = (
   extensionLabelClassName: getExtensionLabelClassName(entry.name, markerGroup),
 });
 
+/** 항목(폴더/파일)의 표시용 시각 정보를 반환한다. 숨김 파일은 숨김 스타일을 쓰되 배지는 원래 그룹 기준이다. */
 export const resolveEntryVisual = (
   entry: FileEntry,
   options: ResolveEntryVisualOptions = {}

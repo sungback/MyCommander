@@ -1,3 +1,4 @@
+// 미리보기 종류를 가르는 확장자 집합. 핸들러(quickPreviewHandlers)가 이 집합으로 처리 방식을 고른다.
 export const IMAGE_EXTENSIONS = new Set([
   "png",
   "jpg",
@@ -31,6 +32,7 @@ export const SQLITE_EXTENSIONS = new Set(["db", "sqlite", "sqlite3"]);
 export const CSV_EXTENSIONS = new Set(["csv", "tsv"]);
 export const ARCHIVE_EXTENSIONS = new Set(["zip"]);
 
+// 텍스트로 읽을 확장자. 여기에 없고 확장자도 있으면 unsupported로 처리된다(확장자 없는 파일은 텍스트로 시도).
 export const TEXT_EXTENSIONS = new Set([
   "txt",
   "json",
@@ -79,6 +81,7 @@ export const TEXT_EXTENSIONS = new Set([
   "makefile",
 ]);
 
+/** 소문자 확장자를 반환한다. 점이 없으면 빈 문자열이고, ".gitignore"는 "gitignore"로 취급된다. */
 export const getExtension = (path: string): string => {
   const fileName = path.split(/[\\/]/).pop() ?? "";
   const dotIndex = fileName.lastIndexOf(".");
@@ -89,9 +92,11 @@ export const getExtension = (path: string): string => {
   return fileName.slice(dotIndex + 1).toLowerCase();
 };
 
+/** 경로 구분자(/, \\)를 모두 인식해 마지막 이름만 반환한다. */
 export const getFileName = (path: string): string =>
   path.split(/[\\/]/).pop() ?? path;
 
+/** 이미지 확장자의 MIME 타입. 모르는 확장자는 octet-stream으로 돌려준다. */
 export const getImageMimeType = (extension: string): string => {
   const normalized = extension.toLowerCase();
   switch (normalized) {

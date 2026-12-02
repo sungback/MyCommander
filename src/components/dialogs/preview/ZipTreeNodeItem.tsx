@@ -1,3 +1,4 @@
+// ZIP 트리 뷰의 노드 한 줄(폴더 또는 파일)과 확장자별 아이콘.
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ChevronDown,
@@ -15,6 +16,7 @@ import {
 import { formatSize } from "../../../utils/format";
 import type { TreeNode } from "./zipTree";
 
+/** 폴더 여부와 확장자에 따라 아이콘을 고른다. 모르는 확장자는 기본 파일 아이콘이다. */
 export const getFileIcon = (fileName: string, isDir: boolean, isExpanded?: boolean) => {
   if (isDir) {
     return isExpanded ? (
@@ -87,6 +89,7 @@ export const getFileIcon = (fileName: string, isDir: boolean, isExpanded?: boole
   }
 };
 
+// expandAllSignal의 id는 같은 expanded 값을 연속으로 눌러도 effect가 다시 실행되게 하려고 매번 올린다.
 export interface ZipTreeNodeProps {
   node: TreeNode;
   depth: number;
@@ -94,6 +97,7 @@ export interface ZipTreeNodeProps {
   expandAllSignal: { expanded: boolean; id: number } | null;
 }
 
+/** 트리 노드를 재귀적으로 그린다. 처음에는 깊이 2 미만만 펼쳐 둔다. */
 export const ZipTreeNodeItem: React.FC<ZipTreeNodeProps> = ({
   node,
   depth,
@@ -129,6 +133,7 @@ export const ZipTreeNodeItem: React.FC<ZipTreeNodeProps> = ({
   }, [node.children]);
 
   // Filter check
+  // 이름이 맞거나, 하위 항목이 있는 자식이 있으면 남긴다. 깊은 후손까지 검사하지 않는 근사 필터라 일치 없는 폴더가 남을 수 있다.
   const matchesSearch = !searchQuery.trim() || node.name.toLowerCase().includes(searchQuery.toLowerCase());
   const hasMatchingChild = sortedChildren.some(
     (c) => c.name.toLowerCase().includes(searchQuery.toLowerCase()) || c.children.size > 0

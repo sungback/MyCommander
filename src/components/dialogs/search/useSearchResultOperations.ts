@@ -17,6 +17,7 @@ import {
   resolveSearchOperationTarget,
 } from "./searchPreviewOperations";
 
+// 충돌 이름이 많아도 메시지가 길어지지 않도록 앞 3개만 보여준다
 const formatCopyConflictError = (conflicts: string[]) => {
   const preview = conflicts.slice(0, 3).join(", ");
   const suffix = conflicts.length > 3 ? ` and ${conflicts.length - 3} more` : "";
@@ -33,6 +34,7 @@ interface UseSearchResultOperationsArgs {
   setSearchError: (error: string | null) => void;
 }
 
+/** 검색 결과의 복사·이동·삭제 작업과 대상 입력 다이얼로그 상태를 관리하는 훅. */
 export const useSearchResultOperations = ({
   selectedCount,
   getSelectedSearchResults,
@@ -78,6 +80,7 @@ export const useSearchResultOperations = ({
   };
 
   const handleDeleteSearchResults = async () => {
+    // 폴더와 그 하위 항목이 함께 선택되면 폴더만 남겨 중복 처리를 막는다
     const selectedResults = collapseSearchResults(getSelectedSearchResults());
 
     if (selectedResults.length === 0) {
@@ -87,6 +90,7 @@ export const useSearchResultOperations = ({
     try {
       setIsDeletingSearchResults(true);
       setSearchError(null);
+      // permanent=false: 휴지통으로 이동한다. 실패해도 영구 삭제로 대체하지 않는다
       await fs.deleteFiles(
         selectedResults.map((result) => result.path),
         false
@@ -128,12 +132,14 @@ export const useSearchResultOperations = ({
       const selectedPaths = selectedResults.map((result) => result.path);
 
       if (searchOperation === "copy") {
+        // 복사는 덮어쓰기를 하지 않고 이름 충돌 시 실행 전에 중단한다
         const conflicts = await fs.checkCopyConflicts(selectedPaths, resolvedTarget);
         if (conflicts.length > 0) {
           setSearchOperationError(formatCopyConflictError(conflicts));
           return;
         }
 
+        // 공간 부족 경고에서 사용자가 취소하면 작업하지 않는다
         if (!(await confirmTransferSpace(fs, selectedPaths, resolvedTarget, false))) {
           return;
         }
@@ -149,6 +155,7 @@ export const useSearchResultOperations = ({
         clearSearchSelection();
       }
 
+      // 대상 폴더와 원본이 있던 폴더를 모두 갱신해야 양쪽 패널이 맞는다
       refreshPanelsForDirectories([
         resolvedTarget,
         ...selectedResults.map((result) => getPathDirectoryName(result.path)),

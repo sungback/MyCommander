@@ -1,6 +1,9 @@
+//! 파일 작업 모듈이 함께 쓰는 진행률 타입, 외부 명령 오류 정리, 취소 확인, 경로 검증.
+
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// "fs-progress" 이벤트와 작업 큐 진행률에 쓰는 값. unit은 current/total의 단위("items" 등)다.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgressPayload {
@@ -11,6 +14,7 @@ pub struct ProgressPayload {
     pub unit: String,
 }
 
+/// 외부 명령 실패를 종료 코드와 stderr/stdout 요약 한 줄로 만든다.
 pub(crate) fn format_command_failure(command_name: &str, output: &std::process::Output) -> String {
     let status = output
         .status
@@ -39,6 +43,7 @@ pub(crate) fn format_command_failure(command_name: &str, output: &std::process::
 }
 
 pub(crate) fn compact_command_output(output: &[u8]) -> Option<String> {
+    // Windows 명령은 로컬 코드페이지(한국어 환경에서는 CP949)로 출력할 수 있어, UTF-8이 아니면 EUC-KR로 해석한다.
     #[cfg(target_os = "windows")]
     let text = if let Ok(s) = std::str::from_utf8(output) {
         std::borrow::Cow::Borrowed(s)
@@ -58,6 +63,7 @@ pub(crate) fn compact_command_output(output: &[u8]) -> Option<String> {
     }
 }
 
+/// 압축 해제 도구 출력에서 손상된 zip 징후가 있는지 보고 사용자용 메시지를 고른다.
 pub(crate) fn describe_invalid_zip_problem<'a, I>(outputs: I) -> &'static str
 where
     I: IntoIterator<Item = &'a std::process::Output>,
@@ -78,6 +84,7 @@ fn command_output_indicates_invalid_zip(output: &std::process::Output) -> bool {
     indicates_invalid_zip_message(&stderr) || indicates_invalid_zip_message(&stdout)
 }
 
+// 도구마다 문구가 달라 알려진 오류 문구를 소문자로 비교한다.
 pub(crate) fn indicates_invalid_zip_message(message: &str) -> bool {
     let lower = message.to_ascii_lowercase();
 
@@ -88,10 +95,12 @@ pub(crate) fn indicates_invalid_zip_message(message: &str) -> bool {
         || lower.contains("central directory")
 }
 
+/// 취소 플래그가 없거나 꺼져 있으면 false.
 pub(crate) fn is_operation_cancelled(cancel_flag: Option<&AtomicBool>) -> bool {
     cancel_flag.is_some_and(|flag| flag.load(Ordering::SeqCst))
 }
 
+/// IPC로 받은 경로의 최소 검증. NUL 문자, 상대 경로, ".." 이동을 거부해 의도하지 않은 위치를 건드리지 못하게 한다.
 pub(crate) fn validate_fs_path(path: &str) -> Result<(), String> {
     if path.contains('\0') {
         return Err(format!("Path contains null byte: {path:?}"));

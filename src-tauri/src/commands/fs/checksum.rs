@@ -1,3 +1,4 @@
+// 파일 체크섬 계산·검증 명령. 작업(job_id)별 취소와 진행 이벤트를 지원한다.
 use md5::Md5;
 use regex::Regex;
 use serde::Serialize;
@@ -48,6 +49,7 @@ impl ChecksumAlgorithm {
         }
     }
 
+    // GNU 형식 줄에는 알고리즘 표기가 없어 해시 문자열 길이로 추정한다.
     fn from_hex_len(len: usize) -> Option<Self> {
         match len {
             8 => Some(Self::Crc32),
@@ -69,6 +71,7 @@ impl ChecksumAlgorithm {
     }
 }
 
+// 알고리즘별 해시러를 하나로 묶어, 파일을 한 번만 읽고 여러 알고리즘을 동시에 계산하게 한다.
 enum Hasher {
     Crc32(crc32fast::Hasher),
     Md5(Md5),
@@ -115,6 +118,7 @@ fn cancel_registry() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+// 등록된 job_id를 Drop에서 항상 해제한다. 오류나 취소로 일찍 끝나도 같은 job_id를 다시 쓸 수 있다.
 struct CancelGuard {
     job_id: String,
     flag: Arc<AtomicBool>,
@@ -220,6 +224,7 @@ impl ProgressReporter {
         self.emit(true);
     }
 
+    // force가 아니면 PROGRESS_EMIT_INTERVAL 안에서는 건너뛴다(큰 파일에서 이벤트 폭주 방지).
     fn emit(&mut self, force: bool) {
         let Some(sink) = &self.sink else {
             return;
@@ -267,6 +272,7 @@ fn hash_file_with_progress(
         .collect();
     let mut buffer = vec![0u8; READ_BUFFER_BYTES];
 
+    // 1MB 청크마다 취소를 확인해 큰 파일도 빨리 멈춘다.
     loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(CHECKSUM_CANCELLED.to_string());
@@ -294,6 +300,7 @@ pub struct ChecksumValue {
     pub value: String,
 }
 
+// 파일 하나의 결과. 계산에 실패하면 hashes는 비고 error에 사유가 들어간다.
 #[derive(Serialize, Debug)]
 pub struct ChecksumFileResult {
     pub path: String,
@@ -308,6 +315,7 @@ fn file_name_of(path: &Path) -> String {
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
+// 파일별 실패(폴더, 읽기 오류)는 결과에 기록하고 계속 진행한다. 취소만 전체를 중단시킨다.
 fn compute_checksums_blocking(
     paths: Vec<String>,
     algorithms: Vec<ChecksumAlgorithm>,
@@ -350,6 +358,7 @@ fn compute_checksums_blocking(
     Ok(results)
 }
 
+/// 선택한 파일들의 체크섬을 계산한다. `job_id`는 진행 이벤트와 `cancel_checksum`이 작업을 가리키는 키이다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn compute_checksums(
     app: tauri::AppHandle,
@@ -380,6 +389,7 @@ pub async fn compute_checksums(
     .map_err(|error| error.to_string())?
 }
 
+/// 실행 중인 작업에 취소를 요청한다. 이미 끝났거나 없는 job_id는 오류 없이 무시한다.
 #[tauri::command(rename_all = "snake_case")]
 pub fn cancel_checksum(job_id: String) -> Result<(), String> {
     let registry = cancel_registry()
@@ -398,6 +408,8 @@ struct ParsedChecksumLine {
     algorithm: ChecksumAlgorithm,
 }
 
+// 지원 형식: BSD(`SHA256 (파일) = 해시`), GNU(`해시  파일`), SFV(`파일 CRC32`, 확장자 .sfv일 때만).
+// 빈 줄·주석(; #)·BOM은 무시하고, 해석할 수 없는 줄은 건너뛴다.
 fn parse_checksum_text(text: &str, is_sfv: bool) -> Vec<ParsedChecksumLine> {
     let bsd =
         Regex::new(r"^([A-Za-z0-9-]+)\s*\((.+)\)\s*=\s*([0-9a-fA-F]+)$").expect("valid regex");
@@ -463,6 +475,8 @@ pub struct ChecksumVerifyEntry {
     pub error: Option<String>,
 }
 
+// 체크섬 파일의 각 줄을 같은 폴더 기준 파일과 비교한다.
+// 상태: 없는 파일은 missing, 해시가 다르면 mismatch, 폴더 밖 경로·읽기 실패는 error로 두고 계속 진행한다.
 fn verify_checksum_file_blocking(
     checksum_path: String,
     cancel: &AtomicBool,
@@ -474,6 +488,7 @@ fn verify_checksum_file_blocking(
         return Err("체크섬 파일을 읽을 수 없습니다(파일이 아니거나 너무 큽니다).".to_string());
     }
     let bytes = std::fs::read(&checksum_path).map_err(|error| error.to_string())?;
+    // 인코딩이 달라도 해시와 파일 이름 대부분은 ASCII이므로 깨진 바이트는 대체 문자로 읽는다.
     let text = String::from_utf8_lossy(&bytes);
     let is_sfv = checksum_path
         .extension()
@@ -530,6 +545,7 @@ fn verify_checksum_file_blocking(
     Ok(entries)
 }
 
+/// 체크섬 파일(.sfv, .md5, .sha256 등)을 읽어 나열된 파일들을 검증한다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn verify_checksum_file(
     app: tauri::AppHandle,

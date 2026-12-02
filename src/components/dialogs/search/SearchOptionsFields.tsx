@@ -1,3 +1,4 @@
+// 검색 옵션 입력 폼(정규식, 대소문자, 종류, 범위, 확장자, 크기, 수정일, 결과 수). 값 변환은 searchOptions 도우미가 맡는다.
 import type { SearchOptions } from "../../../types/search";
 import {
   formatDateInput,
@@ -8,6 +9,7 @@ import {
   parseOptionalNumberInput,
 } from "./searchOptions";
 
+/** 옵션 키에 맞는 값 타입만 받도록 key와 value를 연결한 변경 콜백. */
 export type SearchOptionChange = <K extends keyof SearchOptions>(
   key: K,
   value: SearchOptions[K]
@@ -18,6 +20,7 @@ interface SearchOptionsFieldsProps {
   onChange: SearchOptionChange;
 }
 
+/** 검색 옵션 필드 묶음. 상태는 갖지 않고 onChange로 상위에 변경을 알린다. */
 export const SearchOptionsFields = ({
   searchOptions,
   onChange,
@@ -134,6 +137,7 @@ export const SearchOptionsFields = ({
           type="date"
           value={formatDateInput(searchOptions.modifiedBeforeMs)}
           onChange={(event) =>
+            // "이전" 날짜는 그날 23:59:59.999로 변환되어 선택한 날짜 당일까지 포함한다.
             onChange("modifiedBeforeMs", parseDateEndMs(event.target.value))
           }
           className="bg-bg-primary border border-border-color rounded px-2 py-1.5 text-sm"
@@ -149,6 +153,7 @@ export const SearchOptionsFields = ({
           onChange={(event) =>
             onChange(
               "maxResults",
+              // 비우면 최소값 1로 되돌려 결과 수가 0·빈 값이 되지 않게 한다.
               parseOptionalNumberInput(event.target.value) ?? 1
             )
           }

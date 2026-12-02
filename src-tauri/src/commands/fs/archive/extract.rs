@@ -1,9 +1,11 @@
+// ZIP 해제. 경로 검증을 먼저 하고, 플랫폼별 해제 도구와 내장(native) 해제를 순서대로 시도한다.
 use super::paths::{decode_zip_entry_name, get_unique_extraction_dir, safe_enclosed_path};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::commands::fs::shared::{describe_invalid_zip_problem, format_command_failure};
 use std::fs;
 use std::path::Path;
 
+/// ZIP을 같은 위치의 새 폴더(`get_unique_extraction_dir`)로 풀고 그 경로를 돌려준다. 실패하면 만든 폴더를 지운다.
 pub(crate) fn extract_zip_archive(path: &str) -> Result<String, String> {
     let archive_path = Path::new(path);
     if !archive_path.is_file() {
@@ -22,6 +24,8 @@ pub(crate) fn extract_zip_archive(path: &str) -> Result<String, String> {
 
     fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
 
+    // 외부 도구가 풀기 전에 모든 항목 경로를 검사한다(경로 탈출 방지).
+    // 검사 중 파일이 바뀌어 검증과 실제 해제 내용이 달라지는 경우를 막기 위해 크기·수정 시각을 전후로 비교한다.
     let pre_meta = fs::metadata(archive_path).map_err(|e| e.to_string())?;
     if let Err(e) = validate_zip_entry_paths(archive_path) {
         let _ = fs::remove_dir_all(&target_dir);
@@ -33,6 +37,8 @@ pub(crate) fn extract_zip_archive(path: &str) -> Result<String, String> {
         return Err("Archive was modified during security validation".to_string());
     }
 
+    // macOS: ditto -> unzip -> 내장 해제 순으로 실패 시 다음 방법으로 넘어간다.
+    // 각 단계 전에 대상 폴더를 비워 부분 해제 결과가 남지 않게 한다.
     #[cfg(target_os = "macos")]
     {
         use std::process::Command;
@@ -97,6 +103,7 @@ pub(crate) fn extract_zip_archive(path: &str) -> Result<String, String> {
         }
     }
 
+    // Linux: unzip -> 내장 해제.
     #[cfg(target_os = "linux")]
     {
         use std::process::Command;
@@ -137,6 +144,7 @@ pub(crate) fn extract_zip_archive(path: &str) -> Result<String, String> {
         }
     }
 
+    // Windows와 기타 플랫폼은 외부 도구에 의존하지 않고 내장 해제만 쓴다.
     #[cfg(target_os = "windows")]
     {
         if let Err(err) = extract_zip_entries_native(archive_path, &target_dir) {
@@ -159,11 +167,13 @@ pub(crate) fn extract_zip_archive(path: &str) -> Result<String, String> {
         }
     }
 
+    // 아카이브가 같은 이름의 최상위 폴더 하나만 담고 있으면 폴더가 이중으로 생기지 않게 한 단계 올린다.
     flatten_matching_archive_root_dir(&target_dir, archive_path)?;
 
     Ok(target_dir.to_string_lossy().to_string())
 }
 
+/// zip 크레이트로 항목을 하나씩 풀어 쓴다. 각 항목 경로는 `safe_enclosed_path`를 통과해야 한다.
 pub(crate) fn extract_zip_entries_native(
     archive_path: &Path,
     target_dir: &Path,
@@ -216,6 +226,7 @@ pub(crate) fn extract_zip_entries_native(
     Ok(())
 }
 
+/// 해제 폴더에 단일 하위 폴더만 있고 그 이름이 아카이브 이름 또는 해제 폴더 이름과 같을 때만 내용을 위로 올린다.
 pub(crate) fn flatten_matching_archive_root_dir(
     extraction_dir: &Path,
     archive_path: &Path,
@@ -267,6 +278,7 @@ fn move_directory_contents(source_dir: &Path, target_dir: &Path) -> Result<(), S
     Ok(())
 }
 
+// 어느 한 항목이라도 안전하지 않은 경로(절대 경로, `..` 탈출 등)이면 해제 전체를 거부한다.
 fn validate_zip_entry_paths(archive_path: &Path) -> Result<(), String> {
     let file = fs::File::open(archive_path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(file)

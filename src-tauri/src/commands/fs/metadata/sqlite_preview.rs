@@ -1,14 +1,18 @@
+//! SQLite 파일 미리보기. 읽기 전용으로 열어 테이블·뷰 목록과 일부 행만 가져온다.
+
 use rusqlite::{types::ValueRef, Connection, OpenFlags};
 use serde::Serialize;
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
+// 큰 DB에서도 응답 크기와 읽기 시간이 커지지 않도록 하는 상한.
 const MAX_TABLES: usize = 20;
 const MAX_ROWS_PER_TABLE: usize = 20;
 const MAX_COLUMNS_PER_TABLE: usize = 40;
 const MAX_CELL_CHARS: usize = 500;
 
+/// DB 전체 미리보기 결과. max_* 필드는 적용된 상한을 UI에 알려 주는 값이다.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SqliteDatabasePreview {
@@ -16,6 +20,7 @@ pub struct SqliteDatabasePreview {
     pub page_size: Option<u32>,
     pub page_count: Option<u32>,
     pub tables: Vec<SqliteTablePreview>,
+    // 상한 때문에 일부 테이블·뷰가 빠졌는지 여부.
     pub truncated_tables: bool,
     pub max_tables: usize,
     pub max_rows_per_table: usize,
@@ -32,6 +37,7 @@ pub struct SqliteTablePreview {
     pub rows: Vec<Vec<String>>,
     pub truncated_rows: bool,
     pub truncated_columns: bool,
+    // 컬럼·행 읽기에 실패해도 미리보기 전체를 막지 않고 테이블별 오류로 남긴다.
     pub sample_error: Option<String>,
 }
 
@@ -49,6 +55,7 @@ struct SqliteObject {
     kind: String,
 }
 
+/// rusqlite는 동기 API라 spawn_blocking에서 실행한다.
 pub async fn preview_sqlite_database(path: String) -> Result<SqliteDatabasePreview, String> {
     tokio::task::spawn_blocking(move || preview_sqlite_database_for_path(Path::new(&path)))
         .await
@@ -63,16 +70,19 @@ pub(crate) fn preview_sqlite_database_for_test(
 }
 
 fn preview_sqlite_database_for_path(path: &Path) -> Result<SqliteDatabasePreview, String> {
+    // 민감 경로 차단 등 미리보기 공통 읽기 검증을 먼저 통과해야만 파일을 연다.
     let path = super::preview::validate_preview_read_path(path)?;
     let file_size = fs::metadata(&path)
         .map_err(|error| error.to_string())?
         .len();
+    // 읽기 전용으로 열고 query_only도 켜서, 미리보기 중 DB가 바뀌지 않도록 이중으로 막는다.
     let connection = Connection::open_with_flags(
         &path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .map_err(|error| format!("SQLite 데이터베이스를 열 수 없습니다: {error}"))?;
 
+    // 다른 프로세스가 잠근 DB에서 UI가 오래 멈추지 않도록 짧게만 기다린다.
     connection
         .busy_timeout(Duration::from_millis(250))
         .map_err(|error| error.to_string())?;
@@ -80,6 +90,7 @@ fn preview_sqlite_database_for_path(path: &Path) -> Result<SqliteDatabasePreview
         .pragma_update(None, "query_only", "ON")
         .map_err(|error| error.to_string())?;
 
+    // 상한 초과 여부를 알기 위해 로드는 MAX_TABLES + 1개까지 하고 여기서 자른다.
     let mut objects = load_schema_objects(&connection)?;
     let truncated_tables = objects.len() > MAX_TABLES;
     objects.truncate(MAX_TABLES);
@@ -205,6 +216,7 @@ fn load_sample_rows(
             .join(", ")
     };
 
+    // 한 행 더 읽어 와서 상한을 넘는 행이 있는지(truncated_rows) 판단한다.
     let sql = format!(
         "SELECT {select_list} FROM {} LIMIT {}",
         quote_identifier(table_name),
@@ -242,6 +254,7 @@ fn query_pragma_u32(connection: &Connection, name: &str) -> Option<u32> {
         .and_then(|value| u32::try_from(value).ok())
 }
 
+// 테이블·컬럼 이름은 바인딩할 수 없어 SQL 문자열에 직접 넣으므로 큰따옴표를 이스케이프한다.
 fn quote_identifier(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\"\""))
 }
@@ -252,6 +265,7 @@ fn format_sqlite_value(value: ValueRef<'_>, max_chars: usize) -> String {
         ValueRef::Integer(value) => value.to_string(),
         ValueRef::Real(value) => value.to_string(),
         ValueRef::Text(value) => truncate_text(&String::from_utf8_lossy(value), max_chars),
+        // BLOB 내용은 읽어 오지 않고 크기만 표시한다.
         ValueRef::Blob(value) => format!("<BLOB {} bytes>", value.len()),
     }
 }

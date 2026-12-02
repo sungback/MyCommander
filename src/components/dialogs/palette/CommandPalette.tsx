@@ -1,3 +1,4 @@
+// Cmd/Ctrl+Shift+P 명령 팔레트. 항목 구성은 commandPaletteItems, 동작은 useCommandPaletteActions가 맡고 여기서는 검색·키보드 선택·실행만 한다.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -46,6 +47,7 @@ import { resolveCompareTargets } from "../../../features/fileCompare";
 import { useDialogPanels } from "../useDialogPanels";
 import { useCommandPaletteActions } from "./useCommandPaletteActions";
 
+// 항목 id별 아이콘. 목록에 없는 id는 기본 Command 아이콘을 쓴다.
 const ITEM_ICONS: Record<string, LucideIcon> = {
   "command-palette": Command,
   preview: Eye,
@@ -81,6 +83,7 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
 const getCommandIcon = (item: CommandPaletteItem) =>
   item.id.startsWith("open-location:") ? FolderOpen : ITEM_ICONS[item.id] ?? Command;
 
+// run()은 동기·비동기 모두 가능하므로 비동기일 때만 오류를 잡기 위해 구분한다.
 const isPromiseLike = (value: unknown): value is Promise<unknown> =>
   typeof value === "object" &&
   value !== null &&
@@ -129,6 +132,7 @@ const CommandRow = ({
   );
 };
 
+/** 명령 검색·실행 대화상자. */
 export const CommandPalette: React.FC = () => {
   const openDialog = useDialogStore((state) => state.openDialog);
   const closeDialog = useDialogStore((state) => state.closeDialog);
@@ -157,6 +161,7 @@ export const CommandPalette: React.FC = () => {
     () => resolveCompareTargets(leftPanel, rightPanel, activePanelId),
     [leftPanel, rightPanel, activePanelId]
   );
+  // 자주 간 폴더를 먼저, 최근 폴더는 중복을 뺀 뒤 뒤에 붙인다.
   const commandLocations = useMemo<CommandPaletteLocation[]>(() => {
     const frequent = getFrequentLocations(locations, 4).map((location) => ({
       path: location.path,
@@ -184,6 +189,7 @@ export const CommandPalette: React.FC = () => {
 
     setQuery("");
     setSelectedIndex(0);
+    // 기본 자동 포커스를 막아 두었으므로(onOpenAutoFocus) 그려진 뒤 입력창에 직접 포커스한다.
     window.requestAnimationFrame(() => inputRef.current?.focus());
   }, [isOpen]);
 
@@ -222,6 +228,7 @@ export const CommandPalette: React.FC = () => {
   );
   const selectedItem = filteredItems[selectedIndex] ?? filteredItems[0] ?? null;
 
+  // 필터로 목록이 줄어 선택 위치가 범위를 벗어나면 처음으로 되돌린다.
   useEffect(() => {
     if (selectedIndex >= filteredItems.length) {
       setSelectedIndex(0);
@@ -229,6 +236,7 @@ export const CommandPalette: React.FC = () => {
   }, [filteredItems.length, selectedIndex]);
 
   const runCommand = (item: CommandPaletteItem | null) => {
+    // 비활성 항목은 Enter·클릭으로도 실행하지 않는다.
     if (!item || item.disabledReason) {
       return;
     }

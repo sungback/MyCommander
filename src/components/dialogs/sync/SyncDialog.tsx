@@ -12,6 +12,7 @@ import {
 } from "./syncDialogHelpers";
 import { useSyncDialogState } from "./useSyncDialogState";
 
+/** 두 폴더를 비교해 방향별로 동기화하는 다이얼로그. 단계(stage)에 따라 화면이 바뀐다. */
 export const SyncDialog: React.FC = () => {
   const { openDialog, closeDialog } = useDialogStore();
   const fs = useFileSystem();
@@ -47,6 +48,7 @@ export const SyncDialog: React.FC = () => {
     setPanelSelection,
     closeDialog,
   });
+  // 비교·실행 중에는 보조기술에 작업 중임을 알린다
   const isBusy = stage === "analyzing" || stage === "executing" || executing;
   const actionableItemCount = syncItems.filter((item) => item.direction !== "skip").length;
 
@@ -177,6 +179,7 @@ export const SyncDialog: React.FC = () => {
                               {getItemStatusLabel(item)}
                             </div>
                             <div className="px-2 py-1.5 col-span-2" role="cell">
+                              {/* 동일 항목과 파일/폴더 종류가 엇갈린 항목은 방향을 고를 수 없다 */}
                               {!canSyncItem(item) ? (
                                 <span className="text-text-secondary">skip</span>
                               ) : (

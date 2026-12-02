@@ -15,6 +15,7 @@ import { useDialogStore } from "../../store/dialogStore";
 import { useUpdateStore } from "../../store/updateStore";
 import { formatDate } from "../../utils/format";
 
+/** 업데이트 확인 결과(최신/오류)와 새 버전 안내·설치를 보여주는 다이얼로그. */
 export const UpdateDialog: React.FC = () => {
   const openDialog = useDialogStore((s) => s.openDialog);
   const closeDialog = useDialogStore((s) => s.closeDialog);
@@ -34,6 +35,7 @@ export const UpdateDialog: React.FC = () => {
 
   const [skipThisVersion, setSkipThisVersion] = useState(false);
 
+  // 새 버전이 없거나 정보를 못 가져온 경우는 간단한 결과 창만 보여준다
   const isResultView = status === "latest" || (status === "error" && !updateInfo);
   const isOpen =
     openDialog === "update" &&
@@ -41,6 +43,7 @@ export const UpdateDialog: React.FC = () => {
 
   const notesHtml = useMemo(() => {
     if (!updateInfo?.releaseNotes) return "";
+    // 마크다운 변환 실패 시 빈 문자열로 두어 아래에서 원문 텍스트로 대체 표시한다
     try {
       const parsed = marked.parse(updateInfo.releaseNotes);
       return typeof parsed === "string" ? parsed : "";
@@ -103,6 +106,7 @@ export const UpdateDialog: React.FC = () => {
 
   if (!updateInfo) return null;
 
+  // 설치 진행 중에는 닫지 못하게 한다. 건너뛰기 체크 시 해당 버전 알림을 저장한다.
   const handleClose = () => {
     if (isUpdating) return;
     if (skipThisVersion && updateInfo) {
@@ -247,6 +251,7 @@ export const UpdateDialog: React.FC = () => {
                 나중에
               </button>
 
+              {/* 자동 설치가 가능하면 앱 내 업데이트, 아니면 브라우저로 다운로드 */}
               {updateInfo.selfUpdateUrl ? (
                 <button
                   onClick={handleApplyUpdate}

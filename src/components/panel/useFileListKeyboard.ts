@@ -1,3 +1,4 @@
+// 파일 목록의 키보드 조작: 방향키 이동·Shift 범위 선택, Insert/Space 선택, Enter 열기, 전체 선택, 타입어헤드 검색.
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import type { DirectorySizeStatus, PanelId } from "../../types/file";
 import {
@@ -42,6 +43,7 @@ interface UseFileListKeyboardProps {
   visibleRows: VisibleEntryRow[];
 }
 
+/** 목록 컨테이너의 onKeyDown 핸들러를 반환한다. 활성 패널일 때만 동작한다. */
 export const useFileListKeyboard = ({
   cancelDirSizeScan,
   currentPath,
@@ -64,6 +66,7 @@ export const useFileListKeyboard = ({
   updateEntrySizeProgress,
   visibleRows,
 }: UseFileListKeyboardProps) => {
+  // 타입어헤드 검색어 누적 버퍼와 초기화 타이머. 렌더와 무관해 ref로 둔다.
   const searchStringRef = useRef("");
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -79,6 +82,7 @@ export const useFileListKeyboard = ({
     clearTypeAheadTimeout();
   };
 
+  // 폴더·숨김 파일 표시가 바뀌면 이전 검색어가 새 목록에 남지 않게 한다.
   useEffect(() => {
     resetTypeAhead();
   }, [currentPath, showHiddenFiles]);
@@ -88,6 +92,7 @@ export const useFileListKeyboard = ({
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!isActivePanel) return;
 
+    // "/"는 빠른 필터 입력창으로 보낸다.
     if (
       event.key === "/" &&
       !event.ctrlKey &&
@@ -117,6 +122,7 @@ export const useFileListKeyboard = ({
       return;
     }
 
+    // 좌/우 방향키는 폴더 접기·펼치기가 아니라 첫/마지막 행으로 이동한다.
     if (event.key === "ArrowLeft") {
       event.preventDefault();
       moveSelectionToRow(0);
@@ -129,6 +135,7 @@ export const useFileListKeyboard = ({
       return;
     }
 
+    // Insert: 현재 항목 선택을 토글하고 다음 행으로 이동한다.
     if (event.key === "Insert") {
       event.preventDefault();
       if (current) onSelect(current.path, true);
@@ -142,6 +149,7 @@ export const useFileListKeyboard = ({
       return;
     }
 
+    // 브라우저별 Space 표기 차이(code/key)를 모두 받는다.
     const isSpaceKey =
       event.code === "Space" || event.key === " " || event.key === "Spacebar";
 
@@ -154,6 +162,7 @@ export const useFileListKeyboard = ({
         current.kind === "file" ||
         (current.kind === "symlink" && Boolean(getExtension(current.path)));
 
+      // 파일(확장자 있는 symlink 포함)은 미리보기, 폴더는 선택 토글과 함께 크기 계산을 시작한다.
       if (isFileEntry) {
         openPreviewDialog({ panelId, path: current.path });
         return;
@@ -161,6 +170,7 @@ export const useFileListKeyboard = ({
 
       onSelect(current.path, true);
       if (current.kind === "directory" && current.name !== "..") {
+        // 이미 수동 계산 중이면 새로 시작하지 않고 취소만 한다(Space로 시작/취소 전환).
         cancelManualDirectorySizeScan(current.path)
           .then((cancelled) => {
             if (cancelled) {
@@ -201,6 +211,7 @@ export const useFileListKeyboard = ({
       return;
     }
 
+    // 숫자패드 +, -, *는 타입어헤드로 처리하지 않는다.
     if (
       event.code === "NumpadAdd" ||
       event.code === "NumpadSubtract" ||
@@ -216,6 +227,7 @@ export const useFileListKeyboard = ({
       !event.altKey &&
       event.key !== " "
     ) {
+      // 단일 문자 입력: 800ms 안에 이어 입력한 글자를 모아 이름 접두어로 검색한다.
       event.preventDefault();
       clearTypeAheadTimeout();
       searchStringRef.current += event.key.toLowerCase();

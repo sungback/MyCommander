@@ -1,3 +1,4 @@
+// 패널 파일 목록·정렬·폴더 크기 표시를 갱신하는 순수 리듀서 모음. 상태를 직접 바꾸지 않고 새 PanelState를 돌려준다.
 import type {
   DirectorySizeStatus,
   FileEntry,
@@ -16,6 +17,7 @@ import {
   updatePanelEntrySizeStatus,
 } from "../utils/panelHelpers";
 
+/** 활성 탭의 목록을 교체한다. 캐시된 폴더 크기를 입히고 정렬하며 커서를 유지한다. */
 export const setPanelFiles = (
   panelState: PanelState,
   files: FileEntry[],
@@ -57,6 +59,7 @@ export const sortPanelByField = (
   field: SortField
 ): PanelState =>
   updateActiveTab(panelState, (tab) => {
+    // 같은 필드를 다시 누르면 방향을 뒤집고, 다른 필드면 오름차순부터 시작한다.
     const sortDirection =
       tab.sortField === field && tab.sortDirection === "asc" ? "desc" : "asc";
 
@@ -100,6 +103,7 @@ export const updateEntrySizeStatusAcrossPanels = (
   };
 };
 
+/** 경로의 모든 상위 폴더를 가까운 순으로 정규화해 모은다. */
 export const collectAncestorPaths = (path: string) => {
   const ancestors: string[] = [];
   let current = path;
@@ -155,6 +159,7 @@ export const collectNoiseFilteredSizeStalePaths = (paths: string[]) => {
   return Array.from(result);
 };
 
+// 하위 항목이 바뀌면 상위 폴더들의 크기도 달라지므로 자신과 모든 조상을 무효화 대상으로 본다.
 export const collectEntrySizeInvalidationPaths = (paths: string[]) => {
   const pathsToInvalidate = new Set<string>();
 
@@ -175,6 +180,7 @@ export const collectEntrySizeInvalidationPaths = (paths: string[]) => {
   return Array.from(pathsToInvalidate);
 };
 
+/** 경로와 조상의 크기 캐시·표시값을 지운다. 바뀐 게 없으면 null을 돌려줘 호출자가 상태 갱신을 건너뛰게 한다. */
 export const invalidateEntrySizesAcrossPanels = (
   leftPanel: PanelState,
   rightPanel: PanelState,
@@ -227,6 +233,7 @@ export const invalidateEntrySizesAcrossPanels = (
         return tab;
       }
 
+      // 크기순 정렬 중이면 값이 사라진 항목의 순서가 바뀌므로 다시 정렬한다.
       if (tab.sortField === "size") {
         const sortedFiles = sortEntries(files, tab.sortField, tab.sortDirection);
         const cursorIndex = preserveCursorIndex(tab.files, tab.cursorIndex, sortedFiles);

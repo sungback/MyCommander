@@ -1,3 +1,4 @@
+// 사용자가 직접 요청한 폴더 크기 계산(진행률 표시·취소 지원)을 경로별로 한 번에 하나씩 관리한다.
 import { listen } from "@tauri-apps/api/event";
 import type {
   DirectorySizeProgressEvent,
@@ -62,14 +63,17 @@ interface ActiveManualDirectorySizeScan extends ManualDirectorySizeScanCallbacks
   scanId: string;
 }
 
+// 진행 이벤트는 scanId로, 중복 요청 차단은 경로로 찾아야 해서 맵을 둘로 둔다.
 const activeScansById = new Map<string, ActiveManualDirectorySizeScan>();
 const activeScanIdsByPath = new Map<string, string>();
 let progressListenerReady: Promise<void> | null = null;
 let progressUnlisten: (() => void) | null = null;
 let scanSequence = 0;
 
+// 같은 폴더가 NFC/NFD로 달리 들어와도 한 스캔으로 취급하기 위한 키(파일명 자체는 변환하지 않는다).
 const normalizePathKey = (path: string) => path.normalize("NFC");
 
+// 취소는 백엔드가 오류로 돌려주므로 메시지로 일반 실패와 구분한다.
 const isCancellationError = (error: unknown) => {
   const message =
     error instanceof Error
@@ -81,6 +85,7 @@ const isCancellationError = (error: unknown) => {
   return message.toLowerCase().includes("cancel");
 };
 
+// 진행 이벤트 리스너는 한 번만 등록해 모든 스캔이 공유한다.
 const ensureProgressListener = () => {
   if (!progressListenerReady) {
     progressListenerReady = listen<DirectorySizeProgressEvent>(
@@ -110,6 +115,7 @@ const ensureProgressListener = () => {
   return progressListenerReady;
 };
 
+// 테스트 전용: 모듈 전역 상태를 초기화한다.
 export const __resetManualDirectorySizeScansForTests = () => {
   activeScansById.clear();
   activeScanIdsByPath.clear();
@@ -119,6 +125,7 @@ export const __resetManualDirectorySizeScansForTests = () => {
   scanSequence = 0;
 };
 
+// 취소 시 이미 받은 진행 크기가 있으면 하한 추정(partial)으로 남기고, 없으면 unknown으로 되돌린다.
 const finishCancelledScan = (active: ActiveManualDirectorySizeScan) => {
   if (active.lastSize !== null) {
     active.updateEntrySizeEstimate(
@@ -155,6 +162,7 @@ export const cancelManualDirectorySizeScan = async (path: string) => {
   return true;
 };
 
+/** 폴더 크기를 계산하며 진행 크기를 패널에 반영한다. 같은 경로가 이미 계산 중이면 새로 시작하지 않고 completed만 돌려준다. */
 export const scanDirectorySizeWithProgress = async ({
   cancelDirSizeScan,
   panelId,
@@ -195,6 +203,7 @@ export const scanDirectorySizeWithProgress = async ({
     const result = await scanDirSize(path, scanId);
     recordScannedChildSizes(result, path);
 
+    // 일부만 읽은 정확 계산은 재시도를 반복하는 partial이 아니라 하한값 limited로 저장한다.
     const isLimited = !result.isPartial && result.inaccessibleCount > 0;
     if (result.isPartial) {
       updateEntrySizeEstimate(panelId, path, result.size, "partial");

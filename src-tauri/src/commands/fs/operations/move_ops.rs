@@ -1,3 +1,5 @@
+//! 이동 명령. 같은 볼륨은 rename, 다른 볼륨은 복사 후 원본 삭제로 처리하고 덮어쓰기는 백업으로 보호한다.
+
 use super::copy::copy_path_to_destination;
 use super::path_utils::{normalize_target_path, remove_path};
 use crate::commands::fs::shared::{
@@ -41,6 +43,7 @@ pub async fn move_files_with_cancel(
     .await
 }
 
+/// 직접 호출과 작업 큐가 공유하는 본체. 항목을 하나씩 검증·이동하고 항목마다 진행률을 보낸다.
 pub async fn move_files_with_cancel_and_progress<F>(
     source_paths: Vec<String>,
     target_dir: String,
@@ -86,6 +89,7 @@ fn move_path_to_destination(
     overwrite: bool,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<(), String> {
+    // 덮어쓰기는 기존 대상을 바로 지우지 않고 임시 이름으로 옮겨 둔 뒤, 이동에 성공했을 때만 삭제한다.
     if overwrite && destination.exists() {
         return move_path_to_existing_destination(source, destination, cancel_flag);
     }
@@ -120,6 +124,7 @@ fn move_path_to_existing_destination(
             remove_path(&backup_destination)?;
             Ok(())
         }
+        // 이동이 실패하면 백업해 둔 기존 대상을 원래 이름으로 되돌려 데이터 손실을 막는다.
         Err(move_error) => {
             if !destination.exists() {
                 if let Err(restore_error) = fs::rename(&backup_destination, destination) {
@@ -135,6 +140,7 @@ fn move_path_to_existing_destination(
     }
 }
 
+/// rename 동작을 인자로 받아, 테스트에서 CrossesDevices 오류 분기를 재현할 수 있게 한다.
 pub(crate) fn move_path_to_destination_with_rename<F>(
     source: &Path,
     destination: &Path,
@@ -146,6 +152,7 @@ where
 {
     match rename(source, destination) {
         Ok(()) => Ok(()),
+        // 다른 볼륨 사이에서는 rename이 불가능하므로 복사 후 삭제로 대체한다.
         Err(error) if error.kind() == ErrorKind::CrossesDevices => {
             move_path_across_filesystems(source, destination, cancel_flag)
         }
@@ -159,6 +166,7 @@ fn move_path_across_filesystems(
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<(), String> {
     let source_link_metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
+    // 복사로 대체하면 링크가 가리키는 내용으로 바뀌므로 다른 볼륨으로의 링크 이동은 거부한다.
     if source_link_metadata.file_type().is_symlink() {
         return Err(format!(
             "Cross-volume move of symbolic links is not supported: {}",
@@ -166,6 +174,7 @@ fn move_path_across_filesystems(
         ));
     }
 
+    // 임시 이름으로 먼저 복사하고 끝난 뒤에만 최종 이름으로 rename한다. 도중에 실패·취소돼도 대상 위치에 불완전한 항목이 남지 않는다.
     let temporary_destination = get_temporary_move_path(destination)?;
     if let Err(error) = copy_path_to_destination(source, &temporary_destination, false, cancel_flag)
     {
@@ -173,6 +182,7 @@ fn move_path_across_filesystems(
         return Err(error);
     }
 
+    // 복사하는 동안 같은 이름이 생겼다면 덮어쓰지 않고 중단한다.
     if destination.exists() {
         let _ = remove_path(&temporary_destination);
         return Err(format!(
@@ -186,9 +196,11 @@ fn move_path_across_filesystems(
         return Err(error.to_string());
     }
 
+    // 복사와 rename이 모두 성공한 뒤에만 원본을 지운다.
     remove_path(source)
 }
 
+/// 대상이 기존 폴더면 그 안으로, 아니면 항목 하나에 한해 대상 경로 자체를 새 이름으로 해석한다.
 fn resolve_move_destination(
     source: &Path,
     target_path: &str,
@@ -264,6 +276,7 @@ fn ensure_move_destination_valid(
     Ok(())
 }
 
+/// 같은 부모 폴더에 숨김 임시 이름을 만든다. 같은 볼륨이라 최종 rename이 원자적으로 이뤄진다.
 fn get_temporary_move_path(destination: &Path) -> Result<PathBuf, String> {
     let parent = destination.parent().ok_or_else(|| {
         format!(

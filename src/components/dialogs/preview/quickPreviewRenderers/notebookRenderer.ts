@@ -1,3 +1,4 @@
+// Jupyter 노트북(.ipynb JSON)을 셀 단위 HTML로 렌더링한다. 마크다운·코드·출력만 다루고 셀 수와 출력 길이에 상한을 둔다.
 import {
   ansiToHtml,
   buildPreviewHtmlDocument,
@@ -11,6 +12,7 @@ import {
 } from "./shared";
 import { defaultLoadTextHighlighter } from "./textHighlighter";
 
+// nbformat 중 렌더링에 쓰는 필드만 선언한 최소 타입.
 interface NbOutput {
   output_type: "stream" | "execute_result" | "display_data" | "error";
   name?: string;
@@ -33,6 +35,7 @@ interface NbFormat {
   metadata?: { kernelspec?: { language?: string } };
 }
 
+/** 노트북 JSON 문자열을 HTML 문서로 변환한다. JSON 파싱에 실패하면 오류 문구만 담은 HTML을 반환한다. */
 const buildNotebookHtml = async (jsonContent: string): Promise<string> => {
   const [{ marked }, highlighter] = await Promise.all([
     import("marked"),
@@ -48,9 +51,11 @@ const buildNotebookHtml = async (jsonContent: string): Promise<string> => {
     return `<html><body style="color:red;font-family:monospace;padding:16px">Failed to parse notebook JSON</body></html>`;
   }
 
+  // 커널 언어를 알 수 없으면 python으로 가정한다.
   const language = notebook.metadata?.kernelspec?.language ?? "python";
   const highlighterLanguage = EXT_TO_LANG[language] ?? language;
   const totalCells = notebook.cells.length;
+  // 셀이 많으면 앞쪽 MAX_NOTEBOOK_CELLS개만 렌더링하고 아래에 안내를 붙인다.
   const truncatedCells = notebook.cells.slice(0, MAX_NOTEBOOK_CELLS);
   const isTruncated = totalCells > MAX_NOTEBOOK_CELLS;
 
@@ -70,6 +75,7 @@ const buildNotebookHtml = async (jsonContent: string): Promise<string> => {
           .map((output) => {
             if (output.output_type === "stream") {
               const text = joinSource(output.text ?? "");
+              // 거대한 stream 출력이 화면을 멈추지 않도록 MAX_OUTPUT_BYTES(문자 수 기준)까지만 남긴다.
               const trimmed =
                 text.length > MAX_OUTPUT_BYTES
                   ? `${text.slice(0, MAX_OUTPUT_BYTES)}\n… (출력이 너무 커서 잘렸습니다)`
@@ -84,6 +90,7 @@ const buildNotebookHtml = async (jsonContent: string): Promise<string> => {
               }</div>`;
             }
 
+            // 표시 우선순위: png > svg > html > plain. svg·html은 가공 없이 넣으므로 스크립트 차단은 화면의 sandbox iframe에 의존한다.
             const data = output.data ?? {};
             if (data["image/png"]) {
               const src64 = Array.isArray(data["image/png"])
@@ -195,6 +202,7 @@ const buildNotebookHtml = async (jsonContent: string): Promise<string> => {
   });
 };
 
+/** 동적 import 대상. 렌더러 모듈 형태로 감싼다. */
 export const defaultLoadNotebookRenderer = async (): Promise<NotebookRendererModule> => ({
   renderNotebook: (content) => buildNotebookHtml(content),
 });

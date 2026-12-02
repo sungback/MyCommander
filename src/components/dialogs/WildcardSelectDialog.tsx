@@ -3,6 +3,7 @@ import { BaseDialog } from "./BaseDialog";
 import { DialogTextInput } from "./DialogTextInput";
 import type { WildcardSelectMode } from "../../store/dialogStore";
 
+// 패턴(*, ?, 세미콜론 구분)으로 패널 항목을 선택/선택 해제하거나 선택을 반전하는 다이얼로그
 export interface WildcardSelectDialogProps {
   isOpen: boolean;
   mode: WildcardSelectMode;
@@ -32,6 +33,7 @@ export const WildcardSelectDialog: React.FC<WildcardSelectDialogProps> = ({
   const [currentMode, setCurrentMode] = useState<WildcardSelectMode>(initialMode);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  // 열릴 때마다 초기값으로 되돌리고, 렌더 뒤에 입력창 텍스트를 전체 선택한다
   useEffect(() => {
     if (isOpen) {
       setPattern(initialPattern);
@@ -48,6 +50,7 @@ export const WildcardSelectDialog: React.FC<WildcardSelectDialogProps> = ({
     onSubmit(pattern.trim(), currentMode);
   };
 
+  // 반전은 패턴과 무관하므로 바로 실행하고 닫는다
   const handleInvert = () => {
     onInvert();
     onClose();

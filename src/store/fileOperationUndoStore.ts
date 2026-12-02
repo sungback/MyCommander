@@ -1,9 +1,11 @@
+// 이름 변경·이동의 되돌리기(undo) 기록을 보관하는 스토어. 가장 최근 한 건만 유지한다.
 import { create } from "zustand";
 import { joinPath } from "../utils/path";
 
 export type FileOperationUndoKind = "rename" | "move";
 
 export interface FileOperationUndoEntry {
+  // 작업 전 경로(되돌릴 목적지)와 작업 후 경로(되돌릴 대상).
   originalPath: string;
   currentPath: string;
 }
@@ -16,7 +18,9 @@ export interface FileOperationUndoOperation {
 }
 
 interface FileOperationUndoState {
+  // 지금 되돌릴 수 있는 작업. 새 작업이 끝나면 덮어쓴다.
   lastOperation: FileOperationUndoOperation | null;
+  // 이동은 작업 큐에서 비동기로 실행되므로 완료 전까지 jobId별로 보관한다.
   pendingMoveOperations: Record<string, FileOperationUndoOperation>;
   recordRenameUndo: (originalPath: string, currentPath: string) => void;
   registerPendingMoveUndo: (
@@ -30,6 +34,7 @@ interface FileOperationUndoState {
 
 let undoSequence = 0;
 
+// 경로 비교용 정규화. 한글 NFC/NFD 차이, 구분자, 끝 슬래시, 드라이브 루트를 맞춘다.
 const normalizeUndoPath = (path: string) => {
   const normalized = path.normalize("NFC").replace(/\\/g, "/");
   const driveRootMatch = normalized.match(/^([A-Z]:)\/?$/);
@@ -78,6 +83,7 @@ const createOperation = (
   };
 };
 
+/** 이동 원본·대상 경로로 되돌리기 항목을 만든다. 여러 항목이거나 대상이 폴더면 대상 폴더 아래의 같은 이름으로 본다. */
 export const buildMoveUndoEntries = (
   sourcePaths: string[],
   targetPath: string,
@@ -97,6 +103,7 @@ export const buildMoveUndoEntries = (
   }));
 };
 
+/** 되돌리기 항목에 보일 설명 문구를 만든다. */
 export const getFileOperationUndoSubtitle = (
   operation: FileOperationUndoOperation | null
 ) => {
@@ -138,6 +145,7 @@ export const useFileOperationUndoStore = create<FileOperationUndoState>((set) =>
         return state;
       }
 
+      // 이동이 실패·취소될 수 있으므로 완료 전에는 lastOperation에 올리지 않는다.
       const operation = createOperation("move", entries);
       if (!operation) {
         return state;

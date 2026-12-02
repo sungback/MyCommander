@@ -1,3 +1,4 @@
+// 확장자·파일명별 그룹 분류와 라벨/색상 클래스 매핑 데이터. 분류 순서와 우선순위는 fileVisuals.ts가 정한다.
 export const DOCUMENT_EXTENSIONS = new Set([
   "txt",
   "md",
@@ -83,8 +84,10 @@ export const VIDEO_EXTENSIONS = new Set(["mp4", "mkv", "mov", "avi", "webm", "wm
 export const APP_BUNDLE_EXTENSIONS = new Set(["app"]);
 export const INSTALLER_EXTENSIONS = new Set(["dmg", "pkg", "exe", "msi", "deb", "rpm", "apk", "appimage"]);
 export const DOCUMENT_FILENAMES = new Set(["readme", "license", "changelog"]);
+// 마지막 점 하나로는 판별할 수 없는 복합 확장자(.tar.gz 등)는 접미사로 따로 검사한다.
 export const ARCHIVE_SUFFIXES = [".tar.gz", ".tar.bz2", ".tar.xz"];
 
+// 확장자 라벨은 기본적으로 앞 3글자를 쓰고, 이 표는 그 규칙이 어색한 경우만 덮어쓴다(좁은 배지 폭 때문).
 export const EXTENSION_LABEL_OVERRIDES: Record<string, string> = {
   markdown: "MD",
   docx: "DOC",
@@ -118,12 +121,14 @@ export const EXTENSION_LABEL_OVERRIDES: Record<string, string> = {
   lock: "LCK",
 };
 
+// 확장자가 없는 이름(README 등)용 라벨.
 export const FILENAME_LABEL_OVERRIDES: Record<string, string> = {
   readme: "TXT",
   license: "TXT",
   changelog: "LOG",
 };
 
+// 확장자별 배지 색상 클래스. 여기에 없으면 그룹별 기본 클래스(fileVisuals.ts)로 대체된다.
 export const EXTENSION_LABEL_CLASS_OVERRIDES: Record<string, string> = {
   txt: "theme-tc-ext-txt",
   md: "theme-tc-ext-md",
@@ -238,6 +243,7 @@ export const FILENAME_LABEL_CLASS_OVERRIDES: Record<string, string> = {
   changelog: "theme-tc-ext-txt",
 };
 
+// 복합 확장자 라벨/클래스. 마지막 확장자(gz)만 보면 TGZ 대신 GZ로 표시되기 때문에 접미사로 먼저 찾는다.
 export const ARCHIVE_LABEL_SUFFIXES: Array<[suffix: string, label: string]> = [
   [".tar.gz", "TGZ"],
   [".tar.bz2", "TBZ"],

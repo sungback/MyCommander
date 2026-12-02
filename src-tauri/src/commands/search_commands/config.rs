@@ -1,3 +1,5 @@
+//! 검색 조건 정규화. 프런트엔드 입력의 기본값을 채우고 정규식·와일드카드 매처를 만든다.
+
 use glob::Pattern;
 use regex::{Regex, RegexBuilder};
 
@@ -20,6 +22,7 @@ pub(crate) struct SearchConfig {
 }
 
 impl SearchConfig {
+    // 대소문자 무시 검색은 후보도 소문자로 바꿔 비교하므로 쿼리도 같은 방식으로 맞춘다.
     pub(crate) fn normalized_query(&self) -> String {
         if self.case_sensitive {
             self.query.clone()
@@ -28,6 +31,7 @@ impl SearchConfig {
         }
     }
 
+    // 값이 없으면 대소문자 구분, 숨김 항목 포함, 이름 범위, 모든 종류를 기본으로 한다.
     pub(crate) fn from_input(input: SearchConfigInput) -> Self {
         Self {
             query: input.query.trim().to_string(),
@@ -61,6 +65,7 @@ pub(crate) struct SearchConfigInput {
     pub(crate) max_results: Option<usize>,
 }
 
+// 앞의 "."과 대소문자 차이를 없애 matches_extensions의 소문자 비교와 맞춘다.
 fn normalize_extensions(extensions: Option<Vec<String>>) -> Vec<String> {
     extensions
         .unwrap_or_default()
@@ -70,6 +75,7 @@ fn normalize_extensions(extensions: Option<Vec<String>>) -> Vec<String> {
         .collect()
 }
 
+/// 정규식이 아니거나 컴파일에 실패하면 None. 실패 시 matches_query는 아무것도 매치하지 않는다.
 pub(crate) fn build_search_regex(query: &str, config: &SearchConfig) -> Option<Regex> {
     if !config.use_regex {
         return None;
@@ -81,6 +87,7 @@ pub(crate) fn build_search_regex(query: &str, config: &SearchConfig) -> Option<R
         .ok()
 }
 
+/// ";"로 구분한 패턴 중 "*" 또는 "?"가 들어 있는 것만 와일드카드로 쓴다. 없으면 일반 부분 문자열 검색으로 넘어간다.
 pub(crate) fn build_wildcard_patterns(config: &SearchConfig) -> Vec<Pattern> {
     if config.use_regex || config.query.is_empty() {
         return Vec::new();
@@ -93,6 +100,7 @@ pub(crate) fn build_wildcard_patterns(config: &SearchConfig) -> Vec<Pattern> {
         .filter(|pattern| !pattern.is_empty())
         .filter(|pattern| pattern.contains('*') || pattern.contains('?'))
         .map(|pattern| {
+            // 대소문자 무시일 때 후보 이름이 소문자로 변환되므로 패턴도 소문자로 맞춘다.
             if config.case_sensitive {
                 pattern.to_string()
             } else {

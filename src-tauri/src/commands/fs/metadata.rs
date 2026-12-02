@@ -1,3 +1,5 @@
+// 파일 메타데이터 계열 Tauri 명령(목록·미리보기·폴더 크기·크기 캐시) 등록 지점.
+// 실제 처리는 하위 모듈이 맡고, 여기서는 명령 시그니처만 노출한다.
 #[path = "metadata/dir_size/mod.rs"]
 mod dir_size;
 #[path = "metadata/listing.rs"]
@@ -32,11 +34,13 @@ pub async fn list_directory(path: String, show_hidden: bool) -> Result<Vec<FileE
     listing::list_directory(path, show_hidden).await
 }
 
+/// 텍스트 미리보기용 읽기. `max_bytes`가 없으면 기본 한도까지만 읽고, 있으면 한도를 넘는 파일은 오류로 거부한다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn read_file_content(path: String, max_bytes: Option<u64>) -> Result<String, String> {
     preview::read_file_content(path, max_bytes).await
 }
 
+/// 바이너리 미리보기용 읽기. 항상 크기 한도를 적용하며 민감 경로는 막는다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn read_file_binary(
     path: String,
@@ -55,6 +59,7 @@ pub async fn classify_storage_paths(paths: Vec<String>) -> Result<Vec<StorageKin
     storage_kind::classify_storage_paths(paths).await
 }
 
+/// 깊이·항목 수를 제한한 빠른 폴더 크기 추정. 끝까지 보지 못하면 결과가 partial로 표시된다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn estimate_dir_size(
     path: String,
@@ -64,6 +69,7 @@ pub async fn estimate_dir_size(
     dir_size::estimate_dir_size(path, max_depth, max_entries).await
 }
 
+/// 폴더 크기를 끝까지 계산한다. `scan_id`로 진행 이벤트를 구분하고 `cancel_dir_size_scan`으로 취소한다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn scan_dir_size(
     app: tauri::AppHandle,
@@ -82,6 +88,7 @@ pub fn cancel_dir_size_scan(
     dir_size::cancel_dir_size_scan(state.inner().clone(), scan_id)
 }
 
+// 아래 세 명령은 앱 데이터 폴더의 크기 캐시 파일을 읽고 쓴다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn load_dir_size_cache(
     app: tauri::AppHandle,

@@ -1,3 +1,4 @@
+// 시스템 `zip` 명령으로 ZIP을 만든다. 취소와 진행률 이벤트를 지원한다.
 use super::paths::{
     get_hidden_temp_archive_path, get_unique_archive_path, get_unique_archive_path_named,
     validate_zip_source_directory,
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
+/// 폴더 내용물을 폴더 옆의 `<폴더명>.zip`으로 압축한다. 폴더 자체 이름은 아카이브 안에 넣지 않는다(`.` 기준).
 pub(super) fn create_zip_archive(
     app: &tauri::AppHandle,
     path: &str,
@@ -28,6 +30,7 @@ pub(super) fn create_zip_archive(
     )
 }
 
+/// 선택한 경로들을 `target_dir`에 `archive_name`(비었으면 "Archive") ZIP으로 묶는다. 존재하지 않는 경로는 건너뛴다.
 pub(super) fn create_zip_archive_from_paths(
     app: &tauri::AppHandle,
     paths: &[String],
@@ -75,6 +78,7 @@ pub(super) fn create_zip_archive_from_paths(
     )
 }
 
+// 진행률 분모용 항목 수. 0으로 나누지 않도록 최소 1로 맞춘다.
 fn count_zip_entries_for_directory_contents(source_dir: &Path) -> Result<u64, String> {
     let mut total_entries = 0u64;
 
@@ -119,6 +123,8 @@ fn count_zip_entries_for_named_paths(
     Ok(total_entries.max(1))
 }
 
+// 임시 파일(.partial)에 먼저 만들고 성공했을 때만 최종 이름으로 rename한다.
+// 취소·실패 시 임시 파일을 지워 불완전한 ZIP이 남지 않게 하기 위해서이다.
 fn create_zip_archive_with_zip_command(
     app: &tauri::AppHandle,
     working_dir: PathBuf,
@@ -138,6 +144,8 @@ fn create_zip_archive_with_zip_command(
     let mut command = Command::new("zip");
     command
         .current_dir(&working_dir)
+        // `--` 뒤는 옵션이 아닌 항목 이름으로만 해석된다(이름이 `-`로 시작해도 안전).
+        // current_dir 기준 상대 이름을 넘기므로 아카이브에 절대 경로가 들어가지 않는다.
         .args(["-r", "-1", &temp_archive_arg, "--"])
         .args(&entries)
         .stdout(Stdio::piped())
@@ -163,6 +171,7 @@ fn create_zip_archive_with_zip_command(
         spawn_zip_stdout_collector(stdout, app.clone(), progress_counter.clone(), total_entries);
     let stderr_handle = spawn_zip_stderr_collector(stderr);
 
+    // zip은 별도 프로세스이므로 100ms마다 종료 여부와 취소 플래그를 확인한다.
     loop {
         if cancel_flag.load(Ordering::SeqCst) {
             let _ = child.kill();

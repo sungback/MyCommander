@@ -1,3 +1,4 @@
+// 패널 상단의 드라이브·볼륨 바: 볼륨 이동, 여유 공간 표시, 추출(eject).
 import React from "react";
 import { usePanelStore } from "../../store/panelStore";
 import { HardDrive } from "lucide-react";
@@ -24,8 +25,10 @@ const getDriveSpaceText = (drive: DriveInfo) => {
   return `${formatSize(drive.availableSpace, { base: 1000 })} free`;
 };
 
+// 'C:' 또는 'C:\\' 형태의 Windows 드라이브 루트 판별.
 const isWindowsDriveRoot = (mountPoint: string) => /^[A-Z]:[\\/]?$/i.test(mountPoint);
 
+// 마운트 지점이 짧은 경우(예: 'C:\\')는 이름 대신 대괄호 표기를 쓴다. macOS 루트('/')는 볼륨 이름을 우선한다.
 const getDriveLabel = (drive: DriveInfo) => {
   if (drive.mount_point === "/") {
     return drive.name || MAC_ROOT_DISPLAY_NAME;
@@ -34,6 +37,7 @@ const getDriveLabel = (drive: DriveInfo) => {
   return drive.mount_point.length < 4 ? `[${drive.mount_point}]` : drive.name;
 };
 
+// 현재 경로가 해당 마운트 안에 있는지 판정한다. 루트('/')는 모든 경로를 포함하므로 정확히 '/'일 때만 일치로 본다.
 const isSameOrNestedMount = (currentPath: string, mountPoint: string) => {
   if (mountPoint === "/") {
     return currentPath === "/";
@@ -54,6 +58,7 @@ const isSameOrNestedMount = (currentPath: string, mountPoint: string) => {
   );
 };
 
+/** 연결된 드라이브 목록을 보여 주고 클릭하면 해당 패널을 그 볼륨으로 이동한다. */
 export const DriveList: React.FC<DriveListProps> = ({ panelId }) => {
   const currentPath = usePanelStore((s) =>
     panelId === "left" ? s.leftPanel.currentPath : s.rightPanel.currentPath
@@ -69,6 +74,7 @@ export const DriveList: React.FC<DriveListProps> = ({ panelId }) => {
 
   React.useEffect(() => {
     refreshDrives();
+    // 외부에서 마운트·언마운트된 볼륨을 반영하기 위해 창 포커스 때도 다시 읽는다.
     window.addEventListener("focus", refreshDrives);
     const unsubscribe = onDrivesChanged(refreshDrives);
     return () => {

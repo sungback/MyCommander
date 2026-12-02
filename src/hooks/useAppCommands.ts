@@ -1,3 +1,4 @@
+// 메뉴·단축키·팔레트가 공유하는 앱 명령(대화상자 열기, 클립보드, 경로 동기화 등)을 모은 훅.
 import { useDialogStore } from "../store/dialogStore";
 import { usePanelStore } from "../store/panelStore";
 import { useClipboardStore, ClipboardState } from "../store/clipboardStore";
@@ -15,6 +16,7 @@ import { getErrorMessage, useFileSystem } from "./useFileSystem";
 
 export { isMacPlatform };
 
+// 명령의 대상 항목: 선택 항목이 있으면 첫 번째, 없으면 커서 항목(".." 제외).
 const getPrimaryTarget = () => {
   const state = usePanelStore.getState();
   const panel = state.activePanel === "left" ? state.leftPanel : state.rightPanel;
@@ -37,6 +39,7 @@ const getPrimaryTarget = () => {
 };
 
 
+/** 짧은 상태 메시지를 토스트로 표시한다. */
 export const showTransientStatusMessage = (message: string, durationMs: number = 1400) => {
   showTransientToast(message, { durationMs });
 };
@@ -131,6 +134,7 @@ export function useAppCommands() {
     }
   };
 
+  // 반대 패널을 현재 패널 경로로 보낸다. 표시 경로(currentPath)를 넘기되 동일 여부는 접근 경로로 비교한다.
   const syncOtherPanelToCurrentPath = (sourcePanelId?: "left" | "right") => {
     const state = usePanelStore.getState();
     const resolvedSourcePanelId = sourcePanelId ?? state.activePanel;
@@ -181,6 +185,7 @@ export function useAppCommands() {
     await runNfcRename(paths, fs.renameFile);
   };
 
+  // 앱 내부 클립보드를 먼저 갱신하고, OS 클립보드 기록은 실패해도 앱 안의 복사/붙여넣기는 계속 쓸 수 있게 오류만 로그한다.
   const copyToClipboard = async () => {
     const paths = getActiveSelectedPaths();
     if (paths.length === 0) return;
@@ -251,6 +256,7 @@ export function useAppCommands() {
     }
   };
 
+  // 명령은 패널의 접근 경로(resolvedPath)에서 실행한다.
   const runCommandInCurrentPath = async (command: string, panelId?: "left" | "right") => {
     const trimmedCommand = command.trim();
     if (!trimmedCommand) {

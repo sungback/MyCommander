@@ -1,3 +1,4 @@
+// 패널 이동(경로 설정·뒤로/앞으로·새로고침) 액션. 리듀서 결과를 저장하고 방문 기록을 남긴다.
 import {
   bumpPanelExpandedChildrenVersion,
   getPanelKey,
@@ -26,6 +27,7 @@ type NavigationActions = Pick<
   | "setResolvedPath"
 >;
 
+/** 패널 스토어에 합쳐지는 이동 관련 액션을 만든다. */
 export const createPanelStoreNavigationActions = (
   set: PanelStoreSet
 ): NavigationActions => ({
@@ -44,6 +46,7 @@ export const createPanelStoreNavigationActions = (
       return panelUpdate(panelKey, nextPanelState);
     }),
 
+  // 표시 경로(currentPath)는 유지하고 실제 접근 경로(resolvedPath)만 바꾼다. 이동이 아니므로 저장·방문 기록은 하지 않는다.
   setResolvedPath: (panel, path) =>
     set((state) => {
       const panelKey = getPanelKey(panel);
@@ -70,6 +73,7 @@ export const createPanelStoreNavigationActions = (
       };
     }),
 
+  // 확장된 하위 폴더 목록을 다시 읽게 하는 신호용 버전 값만 올린다.
   bumpExpandedChildrenVersion: (panel) =>
     set((state) => {
       const panelKey = getPanelKey(panel);
@@ -84,6 +88,7 @@ export const createPanelStoreNavigationActions = (
     set((state) => {
       const panelKey = getPanelKey(panel);
       const nextPanelState = navigatePanelHistory(state[panelKey], -1);
+      // 되돌아갈 기록이 없으면 상태를 바꾸지 않는다.
       if (!nextPanelState) return state;
 
       persistPanelUpdate(state, panel, nextPanelState);

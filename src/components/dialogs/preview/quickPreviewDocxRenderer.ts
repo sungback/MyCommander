@@ -1,3 +1,4 @@
+// DOCX(zip) 안의 word/document.xml에서 문단·표 텍스트만 뽑아 iframe용 HTML로 만든다. 서식·이미지는 표시하지 않는다.
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useFileSystem } from "../../../hooks/useFileSystem";
 
@@ -6,12 +7,14 @@ const DOCX_BODY_EMPTY_MESSAGE = "표시할 텍스트를 찾을 수 없습니다.
 const getAppTheme = (): "dark" | "light" =>
   (document.documentElement.dataset.theme as "dark" | "light") ?? "dark";
 
+// 문서 텍스트가 마크업으로 해석되지 않도록 HTML 특수문자를 이스케이프한다.
 const escapeHtml = (value: string): string =>
   value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
+// w: 같은 접두어가 파일마다 달라질 수 있어 접두어 대신 localName으로 비교한다.
 const getLocalName = (node: Node) =>
   node.nodeType === Node.ELEMENT_NODE ? (node as Element).localName : "";
 
@@ -61,6 +64,7 @@ const renderTableCell = (cell: Element) => {
   return `<td>${content}</td>`;
 };
 
+// 행(tr)·셀(tc)은 직계 자식만 따라가며, 병합 셀 등 서식 정보는 무시한다.
 const renderTableElement = (table: Element) => {
   const rows = Array.from(table.children)
     .filter((child) => getLocalName(child) === "tr")
@@ -82,6 +86,7 @@ const renderTableElement = (table: Element) => {
   return `<div class="docx-table-wrap"><table class="docx-table"><tbody>${rows}</tbody></table></div>`;
 };
 
+/** document.xml 문자열을 본문 HTML 조각으로 변환한다. 본문이 비면 안내 문구를 반환한다. */
 export const renderDocxDocumentXml = (xmlContent: string): string => {
   const parser = new DOMParser();
   const document = parser.parseFromString(xmlContent, "application/xml");
@@ -94,6 +99,7 @@ export const renderDocxDocumentXml = (xmlContent: string): string => {
     return `<p class="docx-empty">${DOCX_BODY_EMPTY_MESSAGE}</p>`;
   }
 
+  // 최상위 문단(p)과 표(tbl)만 렌더링하고 나머지 요소(섹션 속성 등)는 건너뛴다.
   const blocks = Array.from(body.children)
     .map((child) => {
       switch (child.localName) {
@@ -117,6 +123,7 @@ export interface DocxRendererOptions {
   fetchImpl?: typeof fetch;
 }
 
+// 기본은 IPC 읽기. IPC가 실패하고 fetchImpl/convertFileSrcImpl이 주어진 경우에만 asset URL로 대체 읽기를 시도한다.
 const readBuffer = async (
   filePath: string,
   options: DocxRendererOptions
@@ -138,6 +145,7 @@ const readBuffer = async (
   }
 };
 
+/** DOCX 파일을 읽어 테마 색이 적용된 완전한 HTML 문서 문자열을 반환한다. */
 export const renderDocx = async (
   filePath: string,
   options: DocxRendererOptions = {}
@@ -157,6 +165,7 @@ export const renderDocx = async (
   const xmlContent = await documentEntry.async("string");
   const bodyHtml = renderDocxDocumentXml(xmlContent);
 
+  // srcDoc iframe은 앱 CSS를 상속하지 않으므로 테마 색을 직접 문자열로 넣는다.
   const isDark = getAppTheme() === "dark";
   const bg = isDark ? "#0d1117" : "#ffffff";
   const fg = isDark ? "#e6edf3" : "#1f2328";

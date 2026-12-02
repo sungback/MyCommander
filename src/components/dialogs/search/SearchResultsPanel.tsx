@@ -1,6 +1,7 @@
 import { File, Folder } from "lucide-react";
 import type { SearchResult } from "../../../hooks/useFileSystem";
 
+// 검색 결과 목록과 선택·작업 버튼 표시 전용 컴포넌트. 상태는 상위 훅이 가진다.
 interface SearchResultsPanelProps {
   searchOptionsQuery: string;
   searchResults: SearchResult[];
@@ -102,6 +103,7 @@ export const SearchResultsPanel = ({
             type="checkbox"
             checked={selectedSearchPaths.has(result.path)}
             onChange={() => onToggleSelection(result.path)}
+            // 행 버튼의 onClick과 겹쳐 선택이 두 번 토글되는 것을 막는다
             onClick={(event) => event.stopPropagation()}
             className="h-3.5 w-3.5 shrink-0 accent-current"
           />

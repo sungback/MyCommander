@@ -1,7 +1,10 @@
+//! 지정 폴더에서 사용자가 입력한 명령을 새 터미널 창으로 실행한다. 플랫폼마다 인용·이스케이프 규칙이 다르다.
+
 use super::terminal::working_directory_for_path;
 use std::path::Path;
 use std::process::Command;
 
+/// 경로가 파일이면 그 부모 폴더에서 명령을 실행한다.
 pub(super) fn run_shell_command_for_path(path: &Path, command: &str) -> Result<(), String> {
     let working_directory = working_directory_for_path(path)?;
 
@@ -9,12 +12,14 @@ pub(super) fn run_shell_command_for_path(path: &Path, command: &str) -> Result<(
         return Err("Command is empty".to_string());
     }
 
+    // 개행·NUL이 있으면 한 줄 명령의 경계를 넘어 추가 명령이 끼어들 수 있어 거부한다.
     if command.contains(['\n', '\r', '\0']) {
         return Err("Command must not contain control characters".to_string());
     }
 
     #[cfg(target_os = "macos")]
     {
+        // 경로는 셸용 작은따옴표 이스케이프, 전체 문자열은 AppleScript 문자열 이스케이프를 거치는 이중 구조다.
         let shell_path = shell_escape_single_quotes(&working_directory.to_string_lossy());
         let shell_command = format!("cd '{}' ; {}", shell_path, command);
         let script = format!(
@@ -55,7 +60,9 @@ pub(super) fn run_shell_command_for_path(path: &Path, command: &str) -> Result<(
     #[cfg(target_os = "linux")]
     {
         let shell_path = shell_escape_single_quotes(&working_directory.to_string_lossy());
+        // 명령이 끝나도 터미널이 바로 닫히지 않도록 마지막에 로그인 셸을 실행한다.
         let shell_command = format!("cd '{}' ; {} ; exec \"$SHELL\" -l", shell_path, command);
+        // 설치된 터미널이 배포판마다 달라 순서대로 시도하고, 처음 성공한 것에서 멈춘다.
         let terminal_commands: [(&str, &[&str]); 3] = [
             ("x-terminal-emulator", &["-e", "sh", "-lc"]),
             ("gnome-terminal", &["--", "sh", "-lc"]),
@@ -85,6 +92,7 @@ pub(super) fn run_shell_command_for_path(path: &Path, command: &str) -> Result<(
 }
 
 #[cfg(not(target_os = "windows"))]
+/// 작은따옴표 문자열 안에서 ' 를 '\'' 로 바꿔 인용을 깨지 않게 한다.
 pub(crate) fn shell_escape_single_quotes(value: &str) -> String {
     value.replace('\'', "'\\''")
 }

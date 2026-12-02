@@ -1,3 +1,5 @@
+//! 마운트된 드라이브 목록 조회와 꺼내기(eject). 플랫폼별로 수집 방식이 다르다.
+
 use serde::Serialize;
 
 #[cfg(not(target_os = "windows"))]
@@ -12,6 +14,7 @@ use windows::core::PCWSTR;
 #[cfg(target_os = "windows")]
 use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetLogicalDrives};
 
+/// 드라이브 한 항목. device_type은 "system" | "external" | "network" | "disk-image" | "volume" 중 하나다.
 #[derive(Serialize)]
 pub struct DriveInfo {
     mount_point: String,
@@ -22,6 +25,7 @@ pub struct DriveInfo {
     #[serde(rename = "isEjectable")]
     is_ejectable: bool,
     #[serde(rename = "availableSpace")]
+    // 남은 용량(바이트). 알 수 없으면 None.
     available_space: Option<u64>,
 }
 
@@ -87,6 +91,7 @@ fn eject_diskutil_args(device_type: &str, mount_point: &str) -> [String; 2] {
 fn collect_drives() -> Vec<DriveInfo> {
     let mut drives = Vec::new();
 
+    // Windows는 논리 드라이브 문자를 모두 "system" 타입(꺼내기 불가)으로 보고한다.
     #[cfg(target_os = "windows")]
     {
         let mask = unsafe { GetLogicalDrives() };
@@ -106,6 +111,7 @@ fn collect_drives() -> Vec<DriveInfo> {
         }
     }
 
+    // macOS/Linux는 sysinfo 디스크 목록에서 필터링해 만든다.
     #[cfg(target_os = "macos")]
     {
         let disks = Disks::new_with_refreshed_list();
@@ -139,6 +145,7 @@ fn get_windows_available_space(path: &str) -> Option<u64> {
         .collect();
     let mut free_bytes = 0_u64;
 
+    // wide_path는 NUL로 끝나야 하고, PCWSTR 포인터를 쓰는 호출이 끝날 때까지 살아 있어야 한다.
     unsafe {
         GetDiskFreeSpaceExW(
             PCWSTR(wide_path.as_ptr()),
@@ -158,20 +165,24 @@ fn build_unix_drive_info(disk: &Disk) -> Option<DriveInfo> {
     let file_system = disk.file_system().to_string_lossy().to_lowercase();
 
     #[cfg(target_os = "macos")]
+    // macOS는 "/"와 /Volumes 아래만 보여 주고 시스템 내부 마운트는 제외한다.
     if mount_point != "/" && !mount_point.starts_with("/Volumes/") {
         return None;
     }
 
     #[cfg(target_os = "linux")]
+    // Linux는 루트와 이동식 디스크만 보여 준다.
     if mount_point != "/" && !disk.is_removable() {
         return None;
     }
 
     let name = drive_name_for_mount(&mount_point, disk);
     let is_network = is_network_file_system(&file_system);
+    // 읽기 전용으로 /Volumes에 마운트된 것은 디스크 이미지로 보는 휴리스틱이다.
     let is_disk_image =
         cfg!(target_os = "macos") && disk.is_read_only() && mount_point.starts_with("/Volumes/");
 
+    // 판별 순서가 중요하다: 루트 -> 네트워크 -> 디스크 이미지 -> 이동식 -> 그 외.
     let (device_type, icon, is_ejectable) = if mount_point == "/" {
         ("system", "mac", false)
     } else if is_network {
@@ -224,6 +235,7 @@ fn is_network_file_system(file_system: &str) -> bool {
     )
 }
 
+// 표시 순서: 시스템 -> 외장 -> 네트워크 -> 디스크 이미지 -> 그 외, 같은 종류 안에서는 이름순.
 fn sort_drives(drives: &mut [DriveInfo]) {
     drives.sort_by(|a, b| {
         drive_sort_rank(&a.device_type)

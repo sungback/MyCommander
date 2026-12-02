@@ -1,3 +1,4 @@
+// ZIP 목록을 HTML 표로 만든다. 다이얼로그는 archive 데이터가 있으면 QuickPreviewZipView를 우선 쓰므로, 이 HTML은 그 외 경로의 대체 표현이다.
 import { useFileSystem } from "../../../../hooks/useFileSystem";
 import type {
   ZipArchivePreview,
@@ -16,9 +17,11 @@ export interface ZipRendererOptions {
   previewZipArchive?: (filePath: string) => Promise<ZipArchivePreview>;
 }
 
+/** ZIP 요약과 항목 표를 담은 HTML 문서를 만든다. 항목은 앞쪽 1,000개까지만 그린다. */
 export const buildZipPreviewHtml = (archive: ZipArchivePreview): string => {
   const theme = getPreviewTheme();
 
+  // 압축 후가 더 커진 경우 음수가 되지 않도록 0으로 맞춘다.
   const compressionRatio =
     archive.totalUncompressedSize > 0
       ? Math.max(
@@ -99,6 +102,7 @@ ${truncationNote}
   });
 };
 
+/** 동적 import 대상. 목록은 백엔드(previewZipArchive)에서 받아 온다. */
 export const defaultLoadZipRenderer = async (
   options: ZipRendererOptions = {}
 ): Promise<ZipRendererModule> => ({

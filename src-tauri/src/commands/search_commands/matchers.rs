@@ -1,6 +1,9 @@
+//! 검색 결과 후보를 거르는 순수 판별 함수 모음(이름·종류·확장자·크기·수정 시각).
+
 use glob::Pattern;
 use regex::Regex;
 
+/// 정규식 -> 와일드카드 -> 부분 문자열 순으로 적용한다. 정규식 모드에서 정규식이 없으면(컴파일 실패) 매치하지 않는다.
 pub(crate) fn matches_query(
     candidate: &str,
     query: &str,
@@ -39,6 +42,7 @@ pub(crate) fn matches_extensions(file_name: &str, is_dir: bool, extensions: &[St
         return true;
     }
 
+    // 확장자 필터가 있으면 폴더는 항상 제외한다.
     if is_dir {
         return false;
     }
@@ -61,6 +65,7 @@ pub(crate) fn matches_size(
         return true;
     }
 
+    // 크기 조건이 있는데 크기를 알 수 없으면 제외한다.
     let Some(size) = size else {
         return false;
     };
@@ -89,6 +94,7 @@ pub(crate) fn matches_modified_range(
         return true;
     }
 
+    // 수정 시각 조건이 있는데 시각을 알 수 없으면 제외한다.
     let Some(modified_ms) = modified_ms else {
         return false;
     };

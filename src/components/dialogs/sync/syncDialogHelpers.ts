@@ -5,6 +5,7 @@ import { getPanelAccessPath } from "../../../utils/panelPath";
 
 export { getPanelAccessPath };
 
+// 동기화 다이얼로그 단계: 경로 입력 -> 비교 중 -> 결과 -> 실행 중
 export type SyncStage = "paths" | "analyzing" | "results" | "executing";
 
 export type SyncExecutionFailure = {
@@ -12,6 +13,7 @@ export type SyncExecutionFailure = {
   message: string;
 };
 
+// 실패 항목이 많아도 오류 메시지가 길어지지 않도록 앞 몇 개만 보여준다
 const MAX_FAILURES_TO_SHOW = 3;
 
 export const formatSyncExecutionFailures = (
@@ -33,6 +35,7 @@ export const formatSyncExecutionFailures = (
 export const canSyncItem = (item: SyncItem): boolean =>
   item.status !== "Same" && !isKindMismatch(item);
 
+// 불변 업데이트: 해당 index 항목의 방향만 바꾼 새 배열을 반환한다
 export const updateSyncItemDirection = (
   items: SyncItem[],
   index: number,
@@ -42,6 +45,7 @@ export const updateSyncItemDirection = (
     itemIndex === index ? { ...item, direction } : item
   );
 
+// 아직 skip인 항목에만 일괄 방향을 지정한다. 사용자가 이미 고른 방향과 지정 불가 항목은 건드리지 않는다.
 export const selectAllPendingSyncItems = (
   items: SyncItem[],
   targetDirection: Exclude<SyncDirection, "skip">
@@ -73,6 +77,7 @@ export const pickPanelPathsByName = (files: FileEntry[], names: Set<string>): st
     .filter((file) => file.name !== ".." && names.has(file.name.normalize("NFC")))
     .map((file) => file.path);
 
+// 파일/폴더 종류가 엇갈린 항목은 상태 대신 "Type Mismatch"로 표시한다
 export const getItemStatusLabel = (item: SyncItem): string =>
   isKindMismatch(item) ? "Type Mismatch" : getStatusLabel(item.status);
 

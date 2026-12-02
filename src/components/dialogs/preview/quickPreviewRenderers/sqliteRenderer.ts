@@ -1,3 +1,4 @@
+// SQLite 미리보기 HTML. 파일은 직접 열지 않고 백엔드(previewSqliteDatabase)가 읽기 전용으로 만든 요약을 표로 그린다.
 import { useFileSystem } from "../../../../hooks/useFileSystem";
 import type {
   SqliteColumnPreview,
@@ -12,6 +13,7 @@ import {
   type SqliteRendererModule,
 } from "./shared";
 
+// 컬럼 이름 뒤에 타입·PK·NOT NULL을 괄호로 붙인다.
 const getColumnLabel = (column: SqliteColumnPreview): string => {
   const tags = [
     column.dataType.trim(),
@@ -22,6 +24,7 @@ const getColumnLabel = (column: SqliteColumnPreview): string => {
   return tags.length > 0 ? `${column.name} (${tags.join(", ")})` : column.name;
 };
 
+// 행·컬럼 잘림과 샘플 읽기 오류는 백엔드가 알려 준 값(truncatedRows 등)을 그대로 안내한다.
 const buildTableHtml = (
   table: SqliteTablePreview,
   maxRowsPerTable: number,
@@ -72,6 +75,7 @@ const buildTableHtml = (
 </section>`;
 };
 
+/** 데이터베이스 요약과 테이블별 표를 담은 HTML 문서를 만든다. 테이블이 잘렸으면 개수 뒤에 +를 붙인다. */
 export const buildSqlitePreviewHtml = (database: SqliteDatabasePreview): string => {
   const theme = getPreviewTheme();
   const stats = [
@@ -123,6 +127,7 @@ ${database.tables
   });
 };
 
+/** 동적 import 대상. 렌더러 모듈 형태로 감싼다. */
 export const defaultLoadSqliteRenderer = async (): Promise<SqliteRendererModule> => ({
   renderSqlite: async (filePath) => {
     const database = await useFileSystem().previewSqliteDatabase(filePath);

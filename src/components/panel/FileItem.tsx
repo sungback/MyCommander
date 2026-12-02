@@ -1,3 +1,4 @@
+// 파일 목록의 한 행(아이콘·이름·크기·날짜). 크기 상태 표시와 선택·커서·드롭 힌트 스타일을 담당한다.
 import React, { useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { FileEntry, ViewMode } from "../../types/file";
@@ -16,6 +17,7 @@ const THUMBNAIL_EXTENSIONS = new Set([
 
 const getExt = (name: string) => name.split(".").pop()?.toLowerCase() ?? "";
 
+// 폴더 크기 상태별 표기: ...(추정 중), N+(진행·부분 결과), ~N(빠른 추정), ≥N(권한으로 못 읽은 항목 제외한 하한값), N(정확).
 const getEntrySizeText = (entry: FileEntry) => {
   if (entry.kind !== "directory" || entry.name === "..") {
     return formatSize(entry.size);
@@ -111,6 +113,7 @@ const getEntrySizeBaseTitle = (entry: FileEntry) => {
   }
 };
 
+// 이미지 파일의 작은 썸네일. 로드에 실패하면 일반 아이콘(fallback)으로 되돌린다.
 interface ThumbnailImgProps {
   path: string;
   fallback: React.ReactNode;
@@ -139,14 +142,18 @@ const ThumbnailImg: React.FC<ThumbnailImgProps> = React.memo(({ path, fallback, 
 
 interface FileItemProps {
   entry: FileEntry;
+  // 확장된 하위 폴더 항목의 들여쓰기 단계.
   depth?: number;
   canExpand?: boolean;
   isExpanded?: boolean;
   isSelected?: boolean;
   isCursor?: boolean;
   isActivePanel?: boolean;
+  // 드래그 중인 원본 행(흐리게 표시).
   isDragSource?: boolean;
+  // 잘라내기 클립보드에 담긴 행(흐리게 표시).
   isCut?: boolean;
+  // 드래그 hover 중인 폴더 행의 드롭 가능(copy)/불가(blocked) 표시.
   dropHint?: "copy" | "blocked" | null;
   viewMode?: ViewMode;
   gitMark?: string;
@@ -155,6 +162,7 @@ interface FileItemProps {
   onToggleExpand?: () => void;
 }
 
+/** 파일 목록 한 행. React.memo로 감싸 가상 스크롤 중 불필요한 재렌더를 줄인다. */
 export const FileItem: React.FC<FileItemProps> = React.memo(({
   entry,
   depth = 0,
@@ -175,6 +183,7 @@ export const FileItem: React.FC<FileItemProps> = React.memo(({
   const isDir = entry.kind === "directory";
   const isHidden = Boolean(entry.isHidden);
   const disclosureOffset = depth * 14;
+  // 커서가 겹친 선택 행은 커서 스타일이 우선하므로 선택 배경·글자색은 커서가 없을 때만 쓴다.
   const isSelectionRow = Boolean(isSelected && !isCursor);
   const visual = resolveEntryVisual(entry, { isExpanded });
   const filenameDisplay = getUnicodeFilenameDisplay(entry.name);
@@ -192,6 +201,7 @@ export const FileItem: React.FC<FileItemProps> = React.memo(({
   const extensionLabelClassName = visual.extensionLabelClassName;
   const entrySizeText = getEntrySizeText(entry);
   const entrySizeTitle = getEntrySizeTitle(entry);
+  // 계산 중인 크기는 스크린 리더에 busy로 알린다.
   const isSizeBusy =
     entry.kind === "directory" &&
     (entry.sizeStatus === "estimating" || entry.sizeStatus === "calculating");

@@ -1,3 +1,5 @@
+// 폴더 크기 캐시를 앱 데이터 폴더의 JSON 파일(size-cache-v1.json)로 읽고 쓴다.
+// 상태·만료(TTL) 규칙의 기준은 이 파일이다.
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,6 +11,7 @@ use tauri::{AppHandle, Manager};
 const CACHE_VERSION: u8 = 1;
 const CACHE_FILE_NAME: &str = "size-cache-v1.json";
 const DEFAULT_MAX_ENTRIES: usize = 10_000;
+// exact·limited는 오래 유지하고, 추정값(estimated·partial)은 더 빨리 만료시켜 다시 계산하게 한다.
 const EXACT_TTL_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 const ESTIMATE_TTL_MS: u64 = 24 * 60 * 60 * 1000;
 
@@ -16,8 +19,11 @@ const ESTIMATE_TTL_MS: u64 = 24 * 60 * 60 * 1000;
 #[serde(rename_all = "camelCase")]
 pub struct DirectorySizeCacheEntry {
     pub size: u64,
+    // exact | limited | estimated | partial. 계산 중 같은 일시 상태는 저장하지 않는다.
     pub status: String,
+    // 크기를 계산한 시각(ms). 만료(stale) 판정에 쓴다.
     pub scanned_at: u64,
+    // 사용자가 마지막으로 쓴 시각(ms). 항목이 너무 많을 때 오래된 것부터 지우는 기준이다.
     pub last_used_at: u64,
 }
 
@@ -36,6 +42,7 @@ pub struct DirectorySizeCacheLoadedEntry {
     pub status: String,
     pub scanned_at: u64,
     pub last_used_at: u64,
+    // TTL이 지났다는 뜻이다. 값은 그대로 두고 호출자가 estimated/stale로 복원해 다시 검증한다.
     pub is_stale: bool,
 }
 
@@ -59,6 +66,7 @@ pub struct DirectorySizeCacheEntryUpdate {
     pub last_used_at: Option<u64>,
 }
 
+/// 캐시를 읽어 만료 여부를 계산해 돌려준다. 사라진 경로의 항목은 이때 파일에서도 지운다.
 pub async fn load_dir_size_cache(app: AppHandle) -> Result<DirectorySizeCacheLoadResult, String> {
     tokio::task::spawn_blocking(move || {
         let file_path = cache_file_path(&app)?;
@@ -74,6 +82,7 @@ pub async fn load_dir_size_cache(app: AppHandle) -> Result<DirectorySizeCacheLoa
     .map_err(|error| error.to_string())?
 }
 
+/// 항목을 병합 저장하고 최대 개수를 넘으면 오래 쓰지 않은 항목부터 정리한다.
 pub async fn upsert_dir_size_cache_entries(
     app: AppHandle,
     entries: Vec<DirectorySizeCacheEntryUpdate>,
@@ -137,6 +146,7 @@ fn read_snapshot_from_path(file_path: &Path) -> Result<DirectorySizeCacheSnapsho
 
     let content = fs::read_to_string(file_path)
         .map_err(|error| format!("Failed to read directory size cache: {error}"))?;
+    // 파일이 깨졌거나 형식이 달라도 캐시일 뿐이므로 빈 상태로 시작한다(읽기 자체의 실패는 오류로 올린다).
     Ok(parse_snapshot(&content).unwrap_or_else(|_| empty_snapshot()))
 }
 
@@ -146,6 +156,7 @@ fn parse_snapshot(content: &str) -> Result<DirectorySizeCacheSnapshot, serde_jso
     Ok(snapshot)
 }
 
+// 빈 경로와 알 수 없는 상태(계산 중 등)의 항목은 버린다.
 fn sanitize_snapshot(snapshot: &mut DirectorySizeCacheSnapshot) {
     snapshot.version = CACHE_VERSION;
     snapshot
@@ -214,6 +225,7 @@ fn prune_snapshot(snapshot: &mut DirectorySizeCacheSnapshot, max_entries: usize)
     }
 }
 
+// 이 문자열이 경로에 있으면 클라우드 동기화 폴더로 보고, 오프라인·미마운트일 때 '없음'으로 오판해 지우지 않는다.
 const CLOUD_PATH_MARKERS: [&str; 10] = [
     "cloudstorage",
     "mobile documents",
@@ -306,6 +318,7 @@ fn is_stable_status(status: &str) -> bool {
     matches!(status, "exact" | "limited" | "estimated" | "partial")
 }
 
+// 임시 파일에 먼저 쓴 뒤 교체한다. 쓰기 중 실패해도 기존 캐시 파일은 건드리지 않는다.
 fn write_snapshot_to_path(
     file_path: &Path,
     snapshot: &DirectorySizeCacheSnapshot,
@@ -342,6 +355,7 @@ fn apply_entry_updates(
         }
 
         let scanned_at = entry.scanned_at.unwrap_or(now_ms);
+        // 갱신에 last_used_at이 없으면 기존 값을 유지하고, 새 항목이면 0이다(DirectorySizeCacheEntryUpdate 참고).
         let last_used_at = entry.last_used_at.unwrap_or_else(|| {
             snapshot
                 .entries

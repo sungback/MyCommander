@@ -1,3 +1,5 @@
+//! 작업 큐 상태를 앱 데이터 폴더의 job-queue.json에 저장하고 복원한다.
+
 use super::state::{JobEngineInner, PersistedJobEngineState};
 use super::JobStatus;
 use std::fs;
@@ -23,6 +25,7 @@ pub(crate) fn snapshot_persisted_state(inner: &JobEngineInner) -> PersistedJobEn
     }
 }
 
+/// 저장된 스냅샷에서 엔진 상태를 만든다. 실행 중이던 작업은 이어서 실행할 수 없어 실패로 표시하고, 대기 중이던 작업은 큐에 다시 넣는다.
 pub(crate) fn restore_job_engine_state(snapshot: PersistedJobEngineState) -> JobEngineInner {
     let mut inner = JobEngineInner {
         next_id: snapshot.next_id,
@@ -88,6 +91,7 @@ pub(crate) fn write_job_state_to_path(
         .map_err(|error| format!("Failed to finalize job state: {error}"))
 }
 
+/// 처음 한 번만 디스크에서 읽는다(hydrated 플래그).
 pub(crate) fn hydrate_job_engine_state(
     app: &AppHandle,
     inner: &mut JobEngineInner,

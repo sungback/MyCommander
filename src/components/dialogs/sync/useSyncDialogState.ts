@@ -27,6 +27,7 @@ interface UseSyncDialogStateArgs {
   closeDialog: () => void;
 }
 
+/** 폴더 동기화 다이얼로그의 단계·경로·비교 결과·실행 진행 상태를 관리하는 훅. */
 export const useSyncDialogState = ({
   openDialog,
   leftPanel,
@@ -48,6 +49,7 @@ export const useSyncDialogState = ({
     total: 0,
   });
 
+  // 열릴 때(또는 패널 경로가 바뀔 때) 패널의 실제 접근 경로로 입력과 이전 결과를 초기화
   useEffect(() => {
     if (openDialog === "sync") {
       setLeftPath(getPanelAccessPath(leftPanel));
@@ -137,6 +139,7 @@ export const useSyncDialogState = ({
       return;
     }
 
+    // 폴더 전체 작업에 포함되는 자식과 종류가 엇갈린 항목은 여기서 걸러진다
     const operations = buildSyncExecutionOperations(syncItems, leftPath, rightPath);
     if (operations.length === 0) {
       setError("No actionable items to synchronize.");
@@ -168,6 +171,7 @@ export const useSyncDialogState = ({
 
       for (const operation of operations) {
         try {
+          // 항목 하나가 실패해도 나머지는 계속 진행하고 마지막에 모아서 보고한다
           await fs.copyFiles([operation.sourcePath], operation.targetPath, false, true);
         } catch (itemError) {
           console.error(`Failed to sync ${operation.relPath}:`, itemError);
@@ -180,6 +184,7 @@ export const useSyncDialogState = ({
         setExecutionProgress({ done: completed, total: operations.length });
       }
 
+      // 일부 실패해도 이미 복사된 항목이 있으므로 항상 갱신한다
       refreshPanel("left");
       refreshPanel("right");
 

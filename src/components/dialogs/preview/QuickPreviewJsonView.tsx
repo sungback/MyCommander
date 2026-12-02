@@ -1,3 +1,4 @@
+// JSON 미리보기. 트리(접기·검색) 보기와 코드(하이라이트) 보기를 전환하며, 파싱에 실패하면 코드 보기로만 보여 준다.
 import React, { useMemo, useState, useCallback } from "react";
 import {
   Check,
@@ -17,6 +18,7 @@ interface QuickPreviewJsonViewProps {
 
 type ViewMode = "tree" | "code";
 
+// expandAllSignal: id를 매번 올려, 같은 expanded 값을 연속으로 눌러도 하위 노드의 effect가 다시 실행되게 한다.
 interface TreeNodeProps {
   keyName?: string;
   value: unknown;
@@ -25,6 +27,7 @@ interface TreeNodeProps {
   expandAllSignal: { expanded: boolean; id: number } | null;
 }
 
+// 대소문자 무시로 첫 일치 구간에 mark를 씌우고, 나머지 문자열에서 재귀로 이어 간다.
 const highlightMatch = (text: string, query: string): React.ReactNode => {
   if (!query.trim()) return text;
   const index = text.toLowerCase().indexOf(query.toLowerCase());
@@ -43,6 +46,7 @@ const highlightMatch = (text: string, query: string): React.ReactNode => {
   );
 };
 
+// 값 한 개를 재귀적으로 그린다. 객체·배열만 접고 펼 수 있다.
 const JsonTreeNode: React.FC<TreeNodeProps> = ({
   keyName,
   value,
@@ -72,6 +76,7 @@ const JsonTreeNode: React.FC<TreeNodeProps> = ({
     setIsExpanded((prev) => !prev);
   }, []);
 
+  // 위에서 null·원시값을 먼저 반환하므로, 이후에는 배열과 일반 객체만 남는다.
   const isObject = value !== null && typeof value === "object" && !Array.isArray(value);
   const isArray = Array.isArray(value);
 
@@ -112,6 +117,7 @@ const JsonTreeNode: React.FC<TreeNodeProps> = ({
   }
 
   if (typeof value === "string") {
+    // http(s) 문자열만 링크로 만든다. 다른 스킴(javascript: 등)은 링크로 만들지 않는다.
     const isUrl = /^https?:\/\//i.test(value);
     return (
       <div className="flex items-baseline gap-1.5 py-0.5 leading-relaxed font-mono text-xs select-text break-all">
@@ -232,6 +238,7 @@ const JsonTreeNode: React.FC<TreeNodeProps> = ({
   );
 };
 
+/** content를 파싱해 트리/코드 보기로 보여 주는 JSON 뷰어. highlightedHtml이 있으면 코드 보기에서 사용한다. */
 export const QuickPreviewJsonView: React.FC<QuickPreviewJsonViewProps> = ({
   content,
   highlightedHtml,

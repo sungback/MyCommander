@@ -1,3 +1,4 @@
+// Git 상태 조회 결과의 TTL 캐시, 실패 기록, 진행 중 요청을 경로별로 보관하는 스토어.
 import { create } from "zustand";
 
 export interface GitStatus {
@@ -13,13 +14,16 @@ interface CachedGitStatus {
   timestamp: number;
 }
 
+// hit이면서 data가 null인 경우도 "조회했지만 상태가 없음"이라는 캐시된 결과다. 미스와 구분한다.
 export type GitStatusCacheResult =
   | { hit: true; data: GitStatus | null }
   | { hit: false };
 
 interface GitStatusStore {
   cache: Map<string, CachedGitStatus>;
+  // 경로별 마지막 실패 시각. TTL 동안 같은 경로 재조회를 막는 용도.
   failures: Map<string, number>;
+  // 같은 경로에 요청이 겹치지 않도록 진행 중인 Promise를 공유한다.
   inFlight: Map<string, Promise<GitStatus | null>>;
   setStatus: (path: string, status: GitStatus | null) => void;
   getCachedStatus: (path: string, ttlMs?: number) => GitStatusCacheResult;
@@ -43,6 +47,7 @@ export const useGitStatusStore = create<GitStatusStore>((set, get) => ({
 
   setStatus: (path: string, status: GitStatus | null) => {
     const { cache, failures } = get();
+    // Map을 직접 바꾼 뒤 새 Map으로 교체해야 구독자가 변경을 감지한다.
     cache.set(path, { data: status, timestamp: Date.now() });
     failures.delete(path);
     set({ cache: new Map(cache), failures: new Map(failures) });
@@ -111,6 +116,7 @@ export const useGitStatusStore = create<GitStatusStore>((set, get) => ({
 
   clearInFlight: (path: string, request?: Promise<GitStatus | null>) => {
     const { inFlight } = get();
+    // 더 새 요청이 등록된 뒤에 늦게 끝난 이전 요청이 그 항목을 지우지 않게 한다.
     if (request && inFlight.get(path) !== request) {
       return;
     }

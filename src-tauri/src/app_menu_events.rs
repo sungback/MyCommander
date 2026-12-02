@@ -1,3 +1,5 @@
+// 네이티브 메뉴 클릭을 프런트엔드 이벤트(emit)로 변환하는 디스패처.
+// 실제 동작은 프런트엔드가 처리하고, 여기서는 이벤트 이름과 payload만 정한다.
 use super::app_menu::{
     set_panel_view_menu_checks, CHECKSUM_MENU_PREFIX, CHECK_UPDATES_MENU_ITEM_ID,
     FOLDER_SYNC_MENU_ITEM_ID, INVERT_SELECTION_MENU_ITEM_ID, LEFT_PANEL_VIEW_MENU_ID,
@@ -20,6 +22,7 @@ use crate::commands::system::context_menu::{
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+/// 메뉴 항목 ID를 받아 대응하는 프런트엔드 이벤트를 보낸다. 등록되지 않은 ID는 무시한다.
 pub(crate) fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event_id: &str) {
     match event_id {
         NEW_FOLDER_MENU_ITEM_ID => {
@@ -55,6 +58,7 @@ pub(crate) fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event_id: &str) 
         INVERT_SELECTION_MENU_ITEM_ID => {
             let _ = app.emit("invert-selection-requested", ());
         }
+        // 접두사 메뉴는 ID 뒤쪽 값(체크섬 모드, 선택 명령 ID)을 payload로 그대로 넘긴다.
         id if id.starts_with(CHECKSUM_MENU_PREFIX) => {
             let mode = &id[CHECKSUM_MENU_PREFIX.len()..];
             let _ = app.emit("checksum-requested", mode);
@@ -63,11 +67,13 @@ pub(crate) fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event_id: &str) 
             let command = &id[SELECTION_COMMAND_MENU_PREFIX.len()..];
             let _ = app.emit("selection-command-requested", command);
         }
+        // 프런트엔드를 거치지 않고 메인 웹뷰를 직접 다시 로드한다(화면 복구용).
         RECOVER_RENDERER_MENU_ITEM_ID => {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.reload();
             }
         }
+        // 컨텍스트 메뉴 항목은 모두 같은 이벤트 이름에 동작 문자열만 바꿔 보낸다.
         CONTEXT_INFO_MENU_ITEM_ID => {
             let _ = app.emit("context-menu-action", "info");
         }
@@ -119,6 +125,7 @@ pub(crate) fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event_id: &str) 
         _ => {}
     }
 
+    // 메뉴에 표시된 현재 체크 값을 읽어 프런트엔드에 알린다.
     if event_id == SHOW_HIDDEN_MENU_ITEM_ID {
         if let Some(menu) = app.menu() {
             if let Some(view_menu) = menu
@@ -155,6 +162,7 @@ pub(crate) fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event_id: &str) 
         _ => None,
     };
 
+    // 패널별 보기 모드 메뉴의 체크 표시를 선택한 모드에 맞춘 뒤 변경을 알린다.
     if let Some((panel, view_mode)) = panel_view_mode {
         match panel {
             "left" => set_panel_view_menu_checks(

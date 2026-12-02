@@ -1,3 +1,4 @@
+// 제한된 깊이·항목 수로 폴더 크기를 빠르게 추정한다(정확 계산은 별도 스캔 경로).
 use std::fs;
 use std::path::Path;
 
@@ -6,11 +7,13 @@ use super::scan::{
 };
 use super::types::DirectorySizeEstimate;
 
+// 호출자가 값을 주지 않을 때의 기본 한도. 요청값은 아래 MAX_* 상한으로 다시 제한한다.
 pub(super) const DEFAULT_ESTIMATE_MAX_DEPTH: usize = 1;
 pub(super) const DEFAULT_ESTIMATE_MAX_ENTRIES: usize = 200;
 const MAX_ESTIMATE_DEPTH: usize = 4;
 const MAX_ESTIMATE_ENTRIES: usize = 5_000;
 
+/// `path`의 크기를 깊이·항목 수 한도 안에서 추정한다. 한도·권한·심볼릭 링크 때문에 다 보지 못하면 `is_partial`이 true이다.
 pub(crate) fn estimate_path_size(
     path: &str,
     max_depth: usize,
@@ -32,6 +35,7 @@ pub(crate) fn estimate_path_size(
         return Ok(estimate);
     }
 
+    // 최상위 경로 자체가 심볼릭 링크/재분석 지점이면 따라가지 않고 크기를 모르는 상태(partial)로 둔다.
     if should_skip_directory_traversal(&metadata) {
         estimate.is_partial = true;
         estimate.scanned_entries = 1;
@@ -56,6 +60,7 @@ pub(crate) fn estimate_path_size(
     Ok(estimate)
 }
 
+// 링크를 따라가면 순환·다른 볼륨 순회·중복 계산이 생길 수 있어 내려가지 않는다.
 pub(super) fn should_skip_directory_traversal(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink() || is_windows_reparse_point(metadata)
 }
@@ -68,6 +73,7 @@ fn is_windows_reparse_point(metadata: &fs::Metadata) -> bool {
     metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
+// Windows 외 플랫폼에는 재분석 지점 개념이 없다.
 #[cfg(not(target_os = "windows"))]
 fn is_windows_reparse_point(_metadata: &fs::Metadata) -> bool {
     false
@@ -118,6 +124,7 @@ fn scan_estimate_dir(
             }
         };
 
+        // 하드링크는 한 번만 센다(중복 합산 방지).
         if metadata.is_file() {
             if hard_links.should_count(&metadata) {
                 estimate.size = estimate.size.saturating_add(counted_file_size(&metadata));
@@ -130,11 +137,13 @@ fn scan_estimate_dir(
             continue;
         }
 
+        // 다른 볼륨이나 macOS 데이터 볼륨 미러(firmlink)는 건너뛴다. 같은 데이터를 이중으로 세지 않기 위해서이다.
         if !volume.contains(&metadata) || is_data_volume_mirror(&entry.path()) {
             continue;
         }
 
         if metadata.is_dir() {
+            // 깊이 한도에 닿은 하위 폴더는 내용을 세지 못하므로 추정값이 하한이 된다.
             if depth >= max_depth {
                 estimate.is_partial = true;
                 continue;

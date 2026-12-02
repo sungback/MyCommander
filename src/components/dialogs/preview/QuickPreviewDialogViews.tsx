@@ -1,3 +1,4 @@
+// 빠른 미리보기 다이얼로그의 헤더·본문·푸터 화면 조각. 미리보기 종류(PreviewState.type)별 표시를 한곳에서 분기한다.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -19,6 +20,7 @@ import { QuickPreviewPptxView } from "./pptx/QuickPreviewPptxView";
 import type { PreviewState } from "./quickPreviewLoader";
 import type { PreviewStatusContent } from "./quickPreviewStatus";
 
+// 로딩·미지원·오류 상태를 아이콘으로 구분한다.
 const getStatusIcon = (status: PreviewStatusContent) => {
   if (status.kind === "loading") {
     return <Loader2 size={24} className="animate-spin" />;
@@ -57,6 +59,7 @@ interface QuickPreviewHeaderProps {
   onClose: () => void;
 }
 
+/** 파일명, 형식 배지, 소스/렌더링 전환 및 닫기 버튼을 그리는 헤더. */
 export const QuickPreviewHeader: React.FC<QuickPreviewHeaderProps> = ({
   preview,
   fileName,
@@ -153,6 +156,7 @@ interface QuickPreviewImageViewProps {
   readFileBinary?: (path: string) => Promise<ArrayBuffer>;
 }
 
+/** 이미지 뷰. asset URL 로딩이 실패하면 바이너리를 직접 읽어 Blob URL로 한 번만 재시도한다. */
 export const QuickPreviewImageView: React.FC<QuickPreviewImageViewProps> = ({
   initialSrc,
   filePath,
@@ -164,7 +168,9 @@ export const QuickPreviewImageView: React.FC<QuickPreviewImageViewProps> = ({
   const [isFallbackLoading, setIsFallbackLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
+  // 대체 읽기를 한 번만 시도하게 막는 플래그. 실패가 반복되며 무한 재시도하는 것을 방지한다.
   const attemptedFallbackRef = useRef(false);
+  // 대체 읽기로 만든 Blob URL. 파일이 바뀌거나 언마운트될 때 해제해 메모리 누수를 막는다.
   const objectUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -261,6 +267,7 @@ interface QuickPreviewBodyProps {
   readFileBinary?: (path: string) => Promise<ArrayBuffer>;
 }
 
+/** 미리보기 종류에 따라 이미지·영상·PDF·PPTX·렌더링 결과·텍스트 화면 중 하나를 고른다. */
 export const QuickPreviewBody: React.FC<QuickPreviewBodyProps> = ({
   preview,
   previewStatus,
@@ -319,6 +326,7 @@ export const QuickPreviewBody: React.FC<QuickPreviewBodyProps> = ({
         <iframe
           srcDoc={preview.renderedHtml}
           className="w-full flex-1 border-none"
+          // allow-scripts를 주지 않아 렌더링된 HTML(문서·노트북 출력 등)의 스크립트가 실행되지 않는다.
           sandbox="allow-same-origin"
           title="rendered preview"
         />
@@ -376,6 +384,7 @@ interface QuickPreviewFooterProps {
   filePath: string;
 }
 
+/** 파일 경로와 닫기 단축키 안내를 보여 주는 푸터. */
 export const QuickPreviewFooter: React.FC<QuickPreviewFooterProps> = ({ filePath }) => (
   <div className="px-4 py-2 border-t border-border-color shrink-0 flex justify-between items-center">
     <span className="text-xs text-text-secondary font-mono truncate">{filePath}</span>

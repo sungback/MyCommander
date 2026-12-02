@@ -1,3 +1,4 @@
+// 명령 팔레트에 표시할 항목 목록을 만든다. 현재 선택·패널 상태에 따라 항목별 비활성 사유(disabledReason)와 부제목이 달라진다.
 import {
   getFileOperationUndoSubtitle,
   type FileOperationUndoOperation,
@@ -13,6 +14,7 @@ import type {
   CommandTarget,
 } from "./commandPaletteActions";
 
+/** 항목 생성에 필요한 패널·선택·동작 입력. 항목은 이 값에서 순수하게 계산된다. */
 export interface BuildCommandPaletteItemsArgs {
   activePanelId: PanelId;
   activePanel: PanelState;
@@ -26,9 +28,11 @@ export interface BuildCommandPaletteItemsArgs {
   undoOperation?: FileOperationUndoOperation | null;
 }
 
+// 명령이 쓰는 패널 경로. 표시 경로가 아니라 실제 접근 경로(resolvedPath 우선)를 쓴다.
 export const getPanelCommandPath = (panel: PanelState) =>
   getPanelAccessPath(panel);
 
+// 항목 부제목용: 선택이 없으면 안내문, 여러 개면 개수, 하나면 이름.
 export const getCommandSelectionLabel = (paths: string[]) => {
   if (paths.length === 0) {
     return "No selection";
@@ -41,6 +45,7 @@ export const getCommandSelectionLabel = (paths: string[]) => {
   return getPathDisplayName(paths[0]);
 };
 
+// 압축 해제는 확장자가 .zip인 파일에만 허용한다.
 const isZipTarget = (target: CommandTarget | null) =>
   target?.entry.kind === "file" && target.entry.name.toLowerCase().endsWith(".zip");
 
@@ -71,6 +76,7 @@ const buildLocationItems = (
     run: () => actions.openLocation(location.path),
   }));
 
+/** 팔레트 항목 전체를 만든다. disabledReason이 있는 항목은 목록에 보이지만 실행되지 않는다. */
 export const buildCommandPaletteItems = ({
   activePanelId,
   activePanel,
@@ -84,6 +90,7 @@ export const buildCommandPaletteItems = ({
   undoOperation,
 }: BuildCommandPaletteItemsArgs): CommandPaletteItem[] => {
   const selectionLabel = getCommandSelectionLabel(selectedPaths);
+  // 단일 항목이 필요한 명령(미리보기·이름 변경·정보 등)은 여러 개 선택 시 비활성화된다.
   const singleTargetReason = primaryTarget ? undefined : "Select one item";
   const selectionReason = selectedPaths.length > 0 ? undefined : "No files selected";
   const fileTargetReason =
@@ -99,6 +106,7 @@ export const buildCommandPaletteItems = ({
       subtitle: "Find and run commands",
       shortcut: commandShortcut(isMac),
       keywords: ["action", "run", "ctrl shift p", "cmd shift p"],
+      // 팔레트가 열린 상태에서만 보이므로 항상 비활성이다.
       disabledReason: "Already open",
       run: () => undefined,
     },
@@ -138,6 +146,7 @@ export const buildCommandPaletteItems = ({
       disabledReason: selectionReason,
       run: actions.openMove,
     },
+    // 휴지통 이동 확인 대화상자를 연다. 영구 삭제는 별도 경로(permanentDelete)다.
     {
       id: "delete",
       title: "Delete Selected",
@@ -156,6 +165,7 @@ export const buildCommandPaletteItems = ({
       run: actions.openRename,
     },
     {
+      // 되돌리기 대상은 마지막 이름 변경·이동뿐이다.
       id: "undo-file-operation",
       title: "Undo Last File Operation",
       subtitle: getFileOperationUndoSubtitle(undoOperation ?? null),
@@ -179,6 +189,7 @@ export const buildCommandPaletteItems = ({
       keywords: ["mkdir", "directory"],
       run: actions.openMkdir,
     },
+    // 자주 가는 폴더와 최근 폴더를 이동 항목으로 끼워 넣는다.
     ...buildLocationItems(locations, actions),
     {
       id: "search",
@@ -294,6 +305,7 @@ export const buildCommandPaletteItems = ({
       run: actions.openAttributes,
     },
     {
+      // 좌우 패널에서 비교할 두 파일이 정해질 때만 활성화된다.
       id: "compare-files",
       title: "Compare File Contents",
       subtitle: compareTargets

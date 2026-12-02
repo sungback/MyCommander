@@ -1,3 +1,4 @@
+// 폴더 목록 조회(list_directory)와 숨김 파일 판정.
 use crate::commands::path_display::path_to_display_string;
 use serde::Serialize;
 use std::fs;
@@ -7,6 +8,7 @@ use std::time::UNIX_EPOCH;
 #[cfg(target_os = "macos")]
 use std::os::macos::fs::MetadataExt;
 
+/// 패널에 표시할 항목 하나. `size`는 폴더이면 None이다(폴더 크기는 별도 계산).
 #[derive(Serialize)]
 pub struct FileEntry {
     pub(crate) name: String,
@@ -19,6 +21,7 @@ pub struct FileEntry {
     pub(crate) is_hidden: bool,
 }
 
+/// 폴더 내용을 읽어 `..`(상위 폴더) 항목과 함께 정렬해 돌려준다. 메타데이터를 읽지 못한 항목은 조용히 제외한다.
 pub async fn list_directory(path: String, show_hidden: bool) -> Result<Vec<FileEntry>, String> {
     let dir_path = Path::new(&path);
     if !dir_path.is_dir() {
@@ -28,6 +31,7 @@ pub async fn list_directory(path: String, show_hidden: bool) -> Result<Vec<FileE
     let entries = fs::read_dir(dir_path).map_err(|e| e.to_string())?;
     let mut files = Vec::new();
 
+    // 표시 경로는 path_to_display_string으로 만든다(실제 접근 경로와 구분).
     if let Some(parent) = dir_path.parent() {
         files.push(FileEntry {
             name: "..".to_string(),
@@ -66,6 +70,7 @@ pub async fn list_directory(path: String, show_hidden: bool) -> Result<Vec<FileE
         }
     }
 
+    // 정렬: `..` 맨 위 -> 폴더 먼저 -> 이름(대소문자 무시).
     files.sort_by(|a, b| {
         if a.name == ".." {
             return std::cmp::Ordering::Less;
@@ -86,6 +91,7 @@ pub async fn list_directory(path: String, show_hidden: bool) -> Result<Vec<FileE
     Ok(files)
 }
 
+/// 점(.)으로 시작하는 이름은 모든 플랫폼에서 숨김이고, macOS는 추가로 UF_HIDDEN 플래그를 본다.
 pub(crate) fn is_hidden_entry(file_name: &str, metadata: &fs::Metadata) -> bool {
     if file_name == "." || file_name == ".." {
         return false;
