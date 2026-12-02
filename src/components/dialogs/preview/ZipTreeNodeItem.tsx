@@ -1,0 +1,203 @@
+import React, { useCallback, useMemo, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  File,
+  FileArchive,
+  FileAudio,
+  FileCode,
+  FileImage,
+  FileText,
+  FileVideo,
+  Folder,
+  FolderOpen,
+} from "lucide-react";
+import { formatSize } from "../../../utils/format";
+import type { TreeNode } from "./zipTree";
+
+export const getFileIcon = (fileName: string, isDir: boolean, isExpanded?: boolean) => {
+  if (isDir) {
+    return isExpanded ? (
+      <FolderOpen size={15} className="text-amber-400 shrink-0" />
+    ) : (
+      <Folder size={15} className="text-amber-400 shrink-0" />
+    );
+  }
+
+  const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+
+  switch (ext) {
+    case "png":
+    case "jpg":
+    case "jpeg":
+    case "gif":
+    case "webp":
+    case "svg":
+    case "bmp":
+    case "ico":
+      return <FileImage size={15} className="text-emerald-400 shrink-0" />;
+
+    case "ts":
+    case "tsx":
+    case "js":
+    case "jsx":
+    case "html":
+    case "css":
+    case "json":
+    case "py":
+    case "rs":
+    case "go":
+    case "c":
+    case "cpp":
+    case "h":
+    case "sh":
+      return <FileCode size={15} className="text-sky-400 shrink-0" />;
+
+    case "txt":
+    case "md":
+    case "log":
+    case "pdf":
+    case "doc":
+    case "docx":
+      return <FileText size={15} className="text-blue-300 shrink-0" />;
+
+    case "zip":
+    case "tar":
+    case "gz":
+    case "rar":
+    case "7z":
+      return <FileArchive size={15} className="text-purple-400 shrink-0" />;
+
+    case "mp4":
+    case "mov":
+    case "avi":
+    case "mkv":
+    case "webm":
+      return <FileVideo size={15} className="text-rose-400 shrink-0" />;
+
+    case "mp3":
+    case "wav":
+    case "flac":
+    case "ogg":
+    case "m4a":
+      return <FileAudio size={15} className="text-pink-400 shrink-0" />;
+
+    default:
+      return <File size={15} className="text-text-secondary shrink-0" />;
+  }
+};
+
+export interface ZipTreeNodeProps {
+  node: TreeNode;
+  depth: number;
+  searchQuery: string;
+  expandAllSignal: { expanded: boolean; id: number } | null;
+}
+
+export const ZipTreeNodeItem: React.FC<ZipTreeNodeProps> = ({
+  node,
+  depth,
+  searchQuery,
+  expandAllSignal,
+}) => {
+  const [isExpanded, setIsExpanded] = useState<boolean>(depth < 2);
+
+  React.useEffect(() => {
+    if (expandAllSignal !== null) {
+      setIsExpanded(expandAllSignal.expanded);
+    }
+  }, [expandAllSignal]);
+
+  React.useEffect(() => {
+    if (searchQuery.trim()) {
+      setIsExpanded(true);
+    }
+  }, [searchQuery]);
+
+  const toggleExpand = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsExpanded((prev) => !prev);
+  }, []);
+
+  const sortedChildren = useMemo(() => {
+    return Array.from(node.children.values()).sort((a, b) => {
+      // Directories first, then alphabetical
+      if (a.isDir && !b.isDir) return -1;
+      if (!a.isDir && b.isDir) return 1;
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+    });
+  }, [node.children]);
+
+  // Filter check
+  const matchesSearch = !searchQuery.trim() || node.name.toLowerCase().includes(searchQuery.toLowerCase());
+  const hasMatchingChild = sortedChildren.some(
+    (c) => c.name.toLowerCase().includes(searchQuery.toLowerCase()) || c.children.size > 0
+  );
+
+  if (searchQuery.trim() && !matchesSearch && !hasMatchingChild) {
+    return null;
+  }
+
+  return (
+    <div className="font-mono text-xs select-text">
+      <div
+        onClick={node.isDir ? toggleExpand : undefined}
+        className={`flex items-center justify-between py-1 px-2 rounded hover:bg-bg-hover/70 transition-colors group ${
+          node.isDir ? "cursor-pointer" : ""
+        }`}
+        style={{ paddingLeft: `${depth * 16 + 8}px` }}
+      >
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          {node.isDir ? (
+            <span className="text-text-secondary group-hover:text-text-primary p-0.5">
+              {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </span>
+          ) : (
+            <span className="w-4" />
+          )}
+
+          {getFileIcon(node.name, node.isDir, isExpanded)}
+
+          <span
+            className={`truncate ${
+              node.isDir
+                ? "font-semibold text-text-primary"
+                : "text-text-primary font-normal"
+            }`}
+          >
+            {node.name}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-4 text-text-secondary shrink-0 text-[11px] font-sans">
+          <span className="w-16 text-right tabular-nums">
+            {node.isDir ? (
+              <span className="text-text-secondary/50 text-[10px]">
+                {node.children.size}개
+              </span>
+            ) : (
+              formatSize(node.size)
+            )}
+          </span>
+          <span className="w-32 text-right hidden sm:inline tabular-nums text-text-secondary/60 text-[10px]">
+            {node.modified ?? "-"}
+          </span>
+        </div>
+      </div>
+
+      {node.isDir && isExpanded && (
+        <div className="border-l border-border-color/30 ml-3">
+          {sortedChildren.map((child) => (
+            <ZipTreeNodeItem
+              key={child.fullPath}
+              node={child}
+              depth={depth + 1}
+              searchQuery={searchQuery}
+              expandAllSignal={expandAllSignal}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
