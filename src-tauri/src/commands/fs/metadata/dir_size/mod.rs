@@ -6,6 +6,7 @@ mod compute;
 mod scan;
 mod shared_scan;
 mod types;
+mod volume;
 
 pub use shared_scan::DirSizeScanState;
 pub use types::{DirectorySizeEstimate, DirectorySizeProgress, DirectorySizeScanResult};
