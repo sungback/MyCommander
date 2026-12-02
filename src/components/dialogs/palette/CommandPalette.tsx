@@ -4,6 +4,7 @@ import {
   Archive,
   Command,
   Copy,
+  Diff,
   Eye,
   FilePenLine,
   FilePlus,
@@ -41,6 +42,7 @@ import {
   type CommandPaletteItem,
   type CommandPaletteLocation,
 } from "./commandPaletteActions";
+import { resolveCompareTargets } from "../../../features/fileCompare";
 import { useDialogPanels } from "../useDialogPanels";
 import { useCommandPaletteActions } from "./useCommandPaletteActions";
 
@@ -57,6 +59,7 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
   "new-folder": FolderPlus,
   search: Search,
   "compare-folders": ListChecks,
+  "compare-files": Diff,
   "sync-other-panel": PanelsLeftRight,
   "calculate-folder-sizes": ListChecks,
   "create-zip": Archive,
@@ -150,6 +153,10 @@ export const CommandPalette: React.FC = () => {
     () => getPrimaryCommandTarget(activePanel, activePanelId),
     [activePanel, activePanelId]
   );
+  const compareTargets = useMemo(
+    () => resolveCompareTargets(leftPanel, rightPanel, activePanelId),
+    [leftPanel, rightPanel, activePanelId]
+  );
   const commandLocations = useMemo<CommandPaletteLocation[]>(() => {
     const frequent = getFrequentLocations(locations, 4).map((location) => ({
       path: location.path,
@@ -188,6 +195,7 @@ export const CommandPalette: React.FC = () => {
         activePanelId,
         activePanel,
         actions,
+        compareTargets,
         isMac,
         locations: commandLocations,
         primaryTarget,
@@ -199,6 +207,7 @@ export const CommandPalette: React.FC = () => {
       actions,
       activePanel,
       activePanelId,
+      compareTargets,
       isMac,
       commandLocations,
       lastUndoOperation,

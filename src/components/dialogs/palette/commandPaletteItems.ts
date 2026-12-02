@@ -2,6 +2,7 @@ import {
   getFileOperationUndoSubtitle,
   type FileOperationUndoOperation,
 } from "../../../store/fileOperationUndoStore";
+import type { FileCompareTargets } from "../../../features/fileCompare";
 import type { PanelId, PanelState } from "../../../types/file";
 import { getPanelAccessPath } from "../../../utils/panelPath";
 import { getPathDisplayName } from "../../../utils/pathDisplay";
@@ -16,6 +17,7 @@ export interface BuildCommandPaletteItemsArgs {
   activePanelId: PanelId;
   activePanel: PanelState;
   actions: CommandPaletteActions;
+  compareTargets?: FileCompareTargets | null;
   isMac: boolean;
   locations?: CommandPaletteLocation[];
   primaryTarget: CommandTarget | null;
@@ -73,6 +75,7 @@ export const buildCommandPaletteItems = ({
   activePanelId,
   activePanel,
   actions,
+  compareTargets = null,
   isMac,
   locations,
   primaryTarget,
@@ -289,6 +292,18 @@ export const buildCommandPaletteItems = ({
       keywords: ["modified time", "date", "read-only", "readonly", "touch", "properties"],
       disabledReason: singleTargetReason,
       run: actions.openAttributes,
+    },
+    {
+      id: "compare-files",
+      title: "Compare File Contents",
+      subtitle: compareTargets
+        ? `${compareTargets.leftName} ↔ ${compareTargets.rightName}`
+        : "Compare two files line by line",
+      keywords: ["diff", "difference", "compare files", "content"],
+      disabledReason: compareTargets
+        ? undefined
+        : "Put the cursor on a file in each panel, or select two files",
+      run: actions.openFileCompare,
     },
     {
       id: "swap-panels",

@@ -55,6 +55,8 @@ npm run tauri dev
 
 파일 > 체크섬 생성…/확인…(CRC32·MD5·SHA-1·SHA-256, `.md5`·`.sha1`·`.sha256`·`.sfv`)도 Command Palette에서 쓸 수 있습니다.
 
+Command Palette의 Compare File Contents는 양쪽 패널의 커서 파일(또는 활성 패널에서 고른 파일 두 개)의 내용을 줄 단위로 나란히 비교합니다. 읽기 전용이며 줄바꿈 형식(CRLF/LF) 차이는 무시하고, 같은 줄은 변경 앞뒤 3줄만 남기고 접습니다. 5MB를 넘거나 바이너리인 파일은 SHA-256으로 같은지만 확인하고, 줄 단위 차이가 너무 많으면 비교를 생략합니다.
+
 파일 정보 대화상자의 Edit Attributes(또는 Command Palette의 Edit File Attributes)에서 선택한 항목의 수정 시간과 읽기 전용 표시를 바꿀 수 있습니다. 항목 자체만 바꾸며 폴더 안으로 전파하지 않고, 폴더의 수정 시간 변경은 macOS·Linux에서만 됩니다. 심볼릭 링크는 바꿀 수 없습니다.
 
 명령 > 선택 도구 메뉴(와 Command Palette)에서 선택 저장·복원, 선택을 파일로 저장·불러오기, 선택 항목의 이름·경로·세부정보 클립보드 복사를 쓸 수 있습니다.

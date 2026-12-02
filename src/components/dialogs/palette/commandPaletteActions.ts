@@ -38,6 +38,7 @@ export interface CommandPaletteActions {
   openEditor: () => void | Promise<void>;
   openInfo: () => void;
   openAttributes: () => void;
+  openFileCompare: () => void;
   openJobCenter: () => void;
   openLocation: (path: string) => void;
   openMkdir: () => void;

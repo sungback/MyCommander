@@ -47,6 +47,7 @@ const commandActions = {
   openEditor: vi.fn(),
   openInfo: vi.fn(),
   openAttributes: vi.fn(),
+  openFileCompare: vi.fn(),
   openJobCenter: vi.fn(),
   openLocation: vi.fn(),
   openMkdir: vi.fn(),
@@ -132,6 +133,33 @@ describe("commandPaletteActions", () => {
     expect(items.find((item) => item.id === "calculate-folder-sizes")?.shortcut).toBe(
       "Cmd+L"
     );
+  });
+
+  it("enables the file compare command only when two files are resolved", () => {
+    const build = (compareTargets?: Parameters<typeof buildCommandPaletteItems>[0]["compareTargets"]) =>
+      buildCommandPaletteItems({
+        activePanelId: "left",
+        activePanel: makePanel(),
+        isMac: false,
+        selectedPaths: [],
+        primaryTarget: null,
+        showHiddenFiles: false,
+        actions: commandActions,
+        compareTargets,
+      }).find((item) => item.id === "compare-files");
+
+    expect(build()?.disabledReason).toBeDefined();
+
+    const enabled = build({
+      leftPath: "/l/a.txt",
+      rightPath: "/r/a.txt",
+      leftName: "a.txt",
+      rightName: "b.txt",
+    });
+    expect(enabled?.disabledReason).toBeUndefined();
+    expect(enabled?.subtitle).toContain("a.txt");
+    enabled?.run();
+    expect(commandActions.openFileCompare).toHaveBeenCalled();
   });
 
   it("enables the file operation undo command when an undo operation exists", () => {

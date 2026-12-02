@@ -15,6 +15,7 @@ import { usePanelStore } from "../../../store/panelStore";
 import { useDialogPanels } from "../useDialogPanels";
 import { useUpdateStore } from "../../../store/updateStore";
 import { showTransientToast } from "../../../store/toastStore";
+import { resolveCompareTargets } from "../../../features/fileCompare";
 import { runSelectionCommand } from "../../../features/selectionCommands";
 import { writeClipboardText } from "../../../utils/clipboard";
 import { getPathDirectoryName } from "../../../utils/path";
@@ -33,6 +34,7 @@ export const useCommandPaletteActions = (
   const openRenameDialog = useDialogStore((state) => state.openRenameDialog);
   const openInfoDialog = useDialogStore((state) => state.openInfoDialog);
   const openAttributesDialog = useDialogStore((state) => state.openAttributesDialog);
+  const openFileCompareDialog = useDialogStore((state) => state.openFileCompareDialog);
   const openPreviewDialog = useDialogStore((state) => state.openPreviewDialog);
   const activePanelId = usePanelStore((state) => state.activePanel);
   const { leftPanel, rightPanel } = useDialogPanels(isIdle);
@@ -209,6 +211,13 @@ export const useCommandPaletteActions = (
           entry: primaryTarget.entry,
         });
       },
+      openFileCompare: () => {
+        const targets = resolveCompareTargets(leftPanel, rightPanel, activePanelId);
+        if (!targets) {
+          return;
+        }
+        openFileCompareDialog(targets);
+      },
       openJobCenter: () => setOpenDialog("jobcenter"),
       openLocation: (path: string) => {
         closeDialog();
@@ -331,6 +340,9 @@ export const useCommandPaletteActions = (
       fs,
       openInfoDialog,
       openAttributesDialog,
+      openFileCompareDialog,
+      leftPanel,
+      rightPanel,
       openPreviewDialog,
       openRenameDialog,
       primaryTarget,

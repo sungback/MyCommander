@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { FileCompareTargets } from "../features/fileCompare";
 import { MultiRenameSession } from "../features/multiRename";
 import { FileEntry } from "../types/file";
 
@@ -26,6 +27,7 @@ export type DialogType =
   | "update"
   | "wildcardSelect"
   | "checksum"
+  | "fileCompare"
   | null;
 
 export type CopyMoveDialogType = Extract<DialogType, "copy" | "move">;
@@ -48,6 +50,7 @@ export interface DialogState {
   dialogTarget: DialogTarget | null;
   dragCopyRequest: DragCopyRequest | null;
   multiRenameSession: MultiRenameSession | null;
+  fileCompareTargets: FileCompareTargets | null;
   isPasteMode: boolean;
   wildcardMode: WildcardSelectMode;
   checksumMode: ChecksumDialogMode;
@@ -59,6 +62,7 @@ export interface DialogState {
   openAttributesDialog: (target: DialogTarget) => void;
   openMultiRenameDialog: (session: MultiRenameSession) => void;
   openPreviewDialog: (target: DialogTarget) => void;
+  openFileCompareDialog: (targets: FileCompareTargets) => void;
   openDragCopyDialog: (request: DragCopyRequest) => void;
   openPasteDialog: (dialog: CopyMoveDialogType) => void;
   closeDialog: () => void;
@@ -81,6 +85,7 @@ export const useDialogStore = create<DialogState>((set) => ({
   dialogTarget: null,
   dragCopyRequest: null,
   multiRenameSession: null,
+  fileCompareTargets: null,
   isPasteMode: false,
   wildcardMode: "select",
   checksumMode: "generate",
@@ -90,6 +95,7 @@ export const useDialogStore = create<DialogState>((set) => ({
       dialogTarget: null,
       dragCopyRequest: null,
       multiRenameSession: null,
+      fileCompareTargets: null,
       isPasteMode: false,
     }),
   openWildcardDialog: (wildcardMode = "select") =>
@@ -118,6 +124,15 @@ export const useDialogStore = create<DialogState>((set) => ({
     set({ openDialog: "attributes", dialogTarget, dragCopyRequest: null, isPasteMode: false }),
   openPreviewDialog: (dialogTarget) =>
     set({ openDialog: "preview", dialogTarget, dragCopyRequest: null, isPasteMode: false }),
+  openFileCompareDialog: (fileCompareTargets) =>
+    set({
+      openDialog: "fileCompare",
+      fileCompareTargets,
+      dialogTarget: null,
+      dragCopyRequest: null,
+      multiRenameSession: null,
+      isPasteMode: false,
+    }),
   openMultiRenameDialog: (multiRenameSession) =>
     set({ openDialog: "multirename", multiRenameSession, dragCopyRequest: null, isPasteMode: false }),
   openDragCopyDialog: (dragCopyRequest) =>
@@ -142,6 +157,7 @@ export const useDialogStore = create<DialogState>((set) => ({
       dialogTarget: null,
       dragCopyRequest: null,
       multiRenameSession: null,
+      fileCompareTargets: null,
       isPasteMode: false,
     }),
 }));

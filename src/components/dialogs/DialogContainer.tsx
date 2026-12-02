@@ -15,6 +15,7 @@ import { TextInputOperationDialog } from "./TextInputOperationDialog";
 import { UpdateDialog } from "./UpdateDialog";
 import { WildcardSelectDialog } from "./WildcardSelectDialog";
 import { ChecksumDialog } from "./ChecksumDialog";
+import { FileCompareDialog } from "./FileCompareDialog";
 import { showTransientStatusMessage } from "../../hooks/useAppCommands";
 import {
   getDragCopyTargetPath,
@@ -338,6 +339,7 @@ export const DialogContainer: React.FC = () => {
       />
 
       <ChecksumDialog />
+      <FileCompareDialog />
 
       <QuickPreviewDialog />
       <SettingsDialog />
