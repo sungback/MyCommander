@@ -1,6 +1,6 @@
 [package]
 name = "mycommander"
-version = "1.2.100"
+version = "1.2.101"
 description = "MyCommander desktop file manager"
 authors = ["you"]
 edition = "2021"
