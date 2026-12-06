@@ -13,7 +13,7 @@ A dual-pane desktop file manager built with Tauri v2, React 19, TypeScript, and 
 - Advanced search, filter in the current folder, brief and detailed views, Git status display
 - Quick preview: images, video, PDF, text, Markdown, HTML, Excel, SQLite, Word, Jupyter Notebook, PowerPoint, HWPX
 - Folder comparison and synchronization, estimated and exact directory sizes with a cache
-- Double-click to mount a `.dmg` and eject it with the ⏏ button on the drive bar (macOS), drag and drop between panels and from outside the app, Command Palette, undo of the last rename or move
+- Mount a `.dmg` with a double-click and eject it with the ⏏ button on the drive bar (macOS), drag and drop between panels and from outside the app, Command Palette, undo of the last rename or move
 - Font, panel ratio, and window size settings, automatic theme, window state restoration
 
 ## Development environment and running
