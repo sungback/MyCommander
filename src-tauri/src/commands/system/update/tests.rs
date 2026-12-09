@@ -130,3 +130,9 @@ fn update_url_rejects_unexpected_file_types() {
     )
     .is_err());
 }
+
+#[test]
+fn windows_installer_update_runs_passive_and_relaunches() {
+    // 마법사 없이 진행 표시만 하고(/P), 업데이트 모드(/UPDATE)로 설치한 뒤 앱을 다시 실행한다(/R).
+    assert_eq!(WINDOWS_INSTALLER_UPDATE_ARGS, ["/P", "/UPDATE", "/R"]);
+}

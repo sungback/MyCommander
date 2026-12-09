@@ -57,6 +57,11 @@ fn platform_update_suffixes() -> &'static [&'static str] {
 /// curl이 HTTPS 외 프로토콜로 내려가거나 리다이렉트되지 않게 하는 옵션.
 const CURL_HTTPS_ONLY_ARGS: [&str; 4] = ["--proto", "=https", "--proto-redir", "=https"];
 
+/// 설치판(NSIS) 업데이트용 인자. `/P`는 진행 표시만 하는 passive 모드, `/UPDATE`는 업데이트 모드,
+/// `/R`은 설치 뒤 앱 재실행이다. passive·silent 설치에서만 `/R`이 적용된다(Tauri 설치 템플릿 기준).
+#[cfg(any(target_os = "windows", test))]
+const WINDOWS_INSTALLER_UPDATE_ARGS: [&str; 3] = ["/P", "/UPDATE", "/R"];
+
 /// 포터블 exe로 인정하는 최소 파일 크기. 오류 페이지 같은 작은 응답을 실행 파일로 오인하지 않기 위한 값이다.
 #[cfg(any(target_os = "windows", test))]
 const WINDOWS_PORTABLE_MIN_BYTES: u64 = 1_000_000;
@@ -496,8 +501,10 @@ async fn apply_windows_update(asset_url: &str) -> Result<(), String> {
         return Err("설치 프로그램 다운로드에 실패했습니다.".to_string());
     }
 
+    // cmd start는 ShellExecute를 거쳐 관리자 권한이 필요한 설치도 권한 상승 창을 띄울 수 있다.
     tokio::process::Command::new("cmd")
         .args(["/C", "start", "", installer_path.to_str().unwrap()])
+        .args(WINDOWS_INSTALLER_UPDATE_ARGS)
         .spawn()
         .map_err(|e| format!("설치 프로그램 실행 실패: {e}"))?;
 
