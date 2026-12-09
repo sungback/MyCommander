@@ -107,7 +107,9 @@ make_fixture() {
 
 run_verifier() {
   local fixture_dir="$1"
+  local scope="${2:-all}"
 
+  VERIFY_RELEASE_SCOPE="$scope" \
   DOWNLOAD_RELEASE_ASSETS=0 \
   VERIFY_RELEASE_ASSET_CONTENTS=0 \
   RELEASE_TAG="$release_tag" \
@@ -119,9 +121,10 @@ run_verifier() {
 expect_success() {
   local name="$1"
   local fixture_dir="$2"
+  local scope="${3:-all}"
   local log="$fixture_dir/$name.log"
 
-  if ! run_verifier "$fixture_dir" > "$log" 2>&1; then
+  if ! run_verifier "$fixture_dir" "$scope" > "$log" 2>&1; then
     cat "$log" >&2
     fail "$name should have passed"
   fi
@@ -131,10 +134,11 @@ expect_failure() {
   local name="$1"
   local fixture_dir="$2"
   local expected_message="$3"
+  local scope="${4:-all}"
   local log="$fixture_dir/$name.log"
   local status=0
 
-  run_verifier "$fixture_dir" > "$log" 2>&1 || status=$?
+  run_verifier "$fixture_dir" "$scope" > "$log" 2>&1 || status=$?
 
   if [[ "$status" -eq 0 ]]; then
     cat "$log" >&2
@@ -163,5 +167,36 @@ expect_failure "missing-digest" "$missing_digest_fixture" "missing sha256 digest
 
 published_fixture="$(make_fixture published false good)"
 expect_failure "published-release" "$published_fixture" "must remain draft"
+
+# 범위별 검증: cross는 macOS 자산이, macos는 그 외 자산이 없어도 통과해야 한다.
+mac_dmg="MyCommander_${version}_aarch64.dmg"
+mac_tarball="MyCommander_aarch64.app.tar.gz"
+
+cross_fixture="$(make_fixture cross-scope true good)"
+rm "$cross_fixture/assets/$mac_dmg" "$cross_fixture/assets/$mac_tarball"
+expect_success "cross-scope-without-mac-assets" "$cross_fixture" cross
+
+cross_missing_fixture="$(make_fixture cross-missing true good)"
+rm "$cross_missing_fixture/assets/${required_assets[0]}"
+expect_failure "cross-scope-missing-asset" "$cross_missing_fixture" "missing asset" cross
+
+macos_fixture="$(make_fixture macos-scope true good)"
+for asset in "${required_assets[@]}"; do
+  if [[ "$asset" != "$mac_dmg" && "$asset" != "$mac_tarball" ]]; then
+    rm "$macos_fixture/assets/$asset"
+  fi
+done
+expect_success "macos-scope-without-other-assets" "$macos_fixture" macos
+
+macos_digest_fixture="$(make_fixture macos-digest true good)"
+printf 'tampered fixture content\n' >> "$macos_digest_fixture/assets/$mac_dmg"
+expect_failure "macos-scope-digest-mismatch" "$macos_digest_fixture" "sha256 mismatch" macos
+
+cross_ignores_mac_digest_fixture="$(make_fixture cross-ignores-mac-digest true good)"
+printf 'tampered fixture content\n' >> "$cross_ignores_mac_digest_fixture/assets/$mac_dmg"
+expect_success "cross-scope-ignores-mac-digest" "$cross_ignores_mac_digest_fixture" cross
+
+invalid_scope_fixture="$(make_fixture invalid-scope true good)"
+expect_failure "invalid-scope" "$invalid_scope_fixture" "VERIFY_RELEASE_SCOPE must be" linux
 
 echo "Release asset fixture tests passed"

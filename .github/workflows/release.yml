@@ -196,6 +196,19 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
 
+      # macOS 서명·공증·dmg 검증은 macOS 러너에서만 가능하다. 별도 macOS 잡을 다시 기다리지 않도록
+      # 빌드 직후 같은 러너에서 수행한다. 실패하면 이 잡이 실패해 draft가 공개되지 않는다.
+      - name: macOS 산출물 서명·공증 검증
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ env.RELEASE_TOKEN }}
+          REQUIRE_DRAFT_RELEASE: "1"
+          VERIFY_RELEASE_SCOPE: macos
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          RELEASE_TAG="v$version" bash scripts/verify-release-assets.sh
+
       - name: Windows 포터블 실행 파일 업로드
         if: matrix.platform == 'windows-latest'
         shell: bash
@@ -221,11 +234,14 @@ jobs:
   verify-release-assets:
     name: 릴리즈 산출물 스모크 테스트
     needs: publish-tauri
-    runs-on: macos-latest
+    # macOS 전용 검증은 macOS 빌드 잡이 끝냈으므로 여기서는 나머지 자산만 검사한다.
+    # 러너 대기가 긴 macos-latest 대신 ubuntu를 쓴다.
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERIFY_RELEASE_SCOPE: cross
     steps:
       - name: 저장소 체크아웃
         uses: actions/checkout@v5

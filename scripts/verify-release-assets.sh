@@ -26,6 +26,8 @@ release_json="${RELEASE_JSON:-$smoke_dir/release.json}"
 download_assets="${DOWNLOAD_RELEASE_ASSETS:-1}"
 require_draft="${REQUIRE_DRAFT_RELEASE:-1}"
 verify_asset_contents="${VERIFY_RELEASE_ASSET_CONTENTS:-1}"
+# 검증 범위: all(전체, 기본값) / macos(dmg·app tarball만, macOS 빌드 잡에서) / cross(그 외 자산, ubuntu에서).
+verify_scope="${VERIFY_RELEASE_SCOPE:-all}"
 github_retry_attempts="${GITHUB_RELEASE_RETRY_ATTEMPTS:-6}"
 github_retry_delay_seconds="${GITHUB_RELEASE_RETRY_DELAY_SECONDS:-10}"
 
@@ -40,24 +42,74 @@ required_assets=(
   "MyCommander_aarch64.app.tar.gz"
 )
 
+case "$verify_scope" in
+  all|macos|cross) ;;
+  *) fail "VERIFY_RELEASE_SCOPE must be all, macos or cross, got: $verify_scope" ;;
+esac
+
+# macOS 전용 자산. 서명·공증·dmg 검증은 macOS에서만 가능하다.
+mac_assets=(
+  "MyCommander_${version}_aarch64.dmg"
+  "MyCommander_aarch64.app.tar.gz"
+)
+
+is_mac_asset() {
+  local candidate
+  for candidate in "${mac_assets[@]}"; do
+    [[ "$1" == "$candidate" ]] && return 0
+  done
+  return 1
+}
+
+# 이번 실행에서 내려받고 검사할 자산 목록.
+scope_assets=()
+for asset in "${required_assets[@]}"; do
+  case "$verify_scope" in
+    all) scope_assets+=("$asset") ;;
+    macos) if is_mac_asset "$asset"; then scope_assets+=("$asset"); fi ;;
+    cross) if ! is_mac_asset "$asset"; then scope_assets+=("$asset"); fi ;;
+  esac
+done
+
+is_scope_asset() {
+  local candidate
+  for candidate in "${scope_assets[@]}"; do
+    [[ "$1" == "$candidate" ]] && return 0
+  done
+  return 1
+}
+
 require_command awk
 require_command jq
-require_command shasum
+
+# macOS는 shasum, ubuntu는 sha256sum이 기본이라 있는 쪽을 쓴다.
+if command -v shasum >/dev/null 2>&1; then
+  sha256_of() { shasum -a 256 "$1" | awk '{print $1}'; }
+elif command -v sha256sum >/dev/null 2>&1; then
+  sha256_of() { sha256sum "$1" | awk '{print $1}'; }
+else
+  fail "missing required command: shasum or sha256sum"
+fi
 
 if [[ "$download_assets" == "1" ]]; then
   require_command gh
 fi
 
 if [[ "$verify_asset_contents" == "1" ]]; then
-  require_command codesign
-  require_command file
-  require_command grep
-  require_command hdiutil
-  require_command lipo
-  require_command plutil
-  require_command spctl
-  require_command tar
-  require_command xcrun
+  if [[ "$verify_scope" != "macos" ]]; then
+    require_command file
+    require_command grep
+  fi
+
+  if [[ "$verify_scope" != "cross" ]]; then
+    require_command codesign
+    require_command hdiutil
+    require_command lipo
+    require_command plutil
+    require_command spctl
+    require_command tar
+    require_command xcrun
+  fi
 fi
 
 mkdir -p "$smoke_dir"
@@ -135,7 +187,7 @@ if [[ "$download_assets" == "1" ]]; then
 
   assert_release_is_draft
 
-  for asset in "${required_assets[@]}"; do
+  for asset in "${scope_assets[@]}"; do
     download_release_asset "$asset"
   done
 
@@ -145,22 +197,32 @@ fi
 [[ -f "$release_json" ]] || fail "release metadata not found: $release_json"
 assert_release_is_draft
 
-asset_count="$(jq '.assets | length' "$release_json")"
-[[ "$asset_count" == "${#required_assets[@]}" ]] \
-  || fail "expected ${#required_assets[@]} assets, found $asset_count"
+# macos 범위는 다른 플랫폼 빌드가 끝나기 전에 실행되므로 전체 개수는 cross·all에서만 확인한다.
+if [[ "$verify_scope" == "macos" ]]; then
+  metadata_assets=("${scope_assets[@]}")
+else
+  asset_count="$(jq '.assets | length' "$release_json")"
+  [[ "$asset_count" == "${#required_assets[@]}" ]] \
+    || fail "expected ${#required_assets[@]} assets, found $asset_count"
+  metadata_assets=("${required_assets[@]}")
+fi
 
-for asset in "${required_assets[@]}"; do
+for asset in "${scope_assets[@]}"; do
   [[ -f "$smoke_dir/$asset" ]] || fail "missing asset: $asset"
+done
+
+for asset in "${metadata_assets[@]}"; do
   jq -e --arg name "$asset" '.assets[] | select(.name == $name)' "$release_json" >/dev/null \
     || fail "release metadata does not include asset: $asset"
 done
 
 while IFS=$'\t' read -r name digest; do
   [[ -n "$name" ]] || continue
+  is_scope_asset "$name" || continue
   [[ "$digest" == sha256:* ]] || fail "missing sha256 digest for asset: $name"
 
   expected="${digest#sha256:}"
-  actual="$(shasum -a 256 "$smoke_dir/$name" | awk '{print $1}')"
+  actual="$(sha256_of "$smoke_dir/$name")"
   [[ "$actual" == "$expected" ]] || fail "sha256 mismatch for $name"
 done < <(jq -r '.assets[] | [.name, (.digest // "")] | @tsv' "$release_json")
 
@@ -169,6 +231,7 @@ if [[ "$verify_asset_contents" != "1" ]]; then
   exit 0
 fi
 
+if [[ "$verify_scope" != "macos" ]]; then
 file "$smoke_dir/MyCommander-${version}-1.x86_64.rpm" | grep -q "RPM" \
   || fail "rpm asset does not look like an RPM package"
 file "$smoke_dir/MyCommander_${version}_amd64.AppImage" | grep -q "ELF 64-bit" \
@@ -181,6 +244,12 @@ file "$smoke_dir/MyCommander_${version}_x64-portable.exe" | grep -Eq "PE32\+? ex
   || fail "portable exe asset does not look like a Windows executable"
 file "$smoke_dir/MyCommander_${version}_x64_en-US.msi" | grep -q "MSI Installer" \
   || fail "msi asset does not look like a Windows installer"
+fi
+
+if [[ "$verify_scope" == "cross" ]]; then
+  echo "Release asset smoke test passed for $release_tag (scope: cross)"
+  exit 0
+fi
 
 verify_macos_app() {
   local app_path="$1"
@@ -233,4 +302,4 @@ dmg_device="$(printf '%s\n' "$attach_output" | awk '/Apple_HFS/ {print $1; exit}
 
 verify_macos_app "$dmg_mount_dir/MyCommander.app" "DMG"
 
-echo "Release asset smoke test passed for $release_tag"
+echo "Release asset smoke test passed for $release_tag (scope: $verify_scope)"
