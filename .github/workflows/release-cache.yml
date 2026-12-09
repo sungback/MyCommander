@@ -32,7 +32,11 @@ concurrency:
 
 jobs:
   warm:
-    if: github.ref == 'refs/heads/main'
+    # 버전만 올리는 릴리즈 커밋에서는 건너뛴다. 릴리즈 빌드가 같은 시점에 macOS 러너를 쓰므로
+    # 불필요한 macOS 작업을 하나 줄이는 목적이며, 수동 실행(workflow_dispatch)은 항상 동작한다.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(release):'))
     timeout-minutes: 30
     strategy:
       fail-fast: false
