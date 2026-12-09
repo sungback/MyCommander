@@ -2679,7 +2679,7 @@ dependencies = [
 
 [[package]]
 name = "mycommander"
-version = "1.2.108"
+version = "1.2.109"
 dependencies = [
  "cocoa",
  "crc32fast",
