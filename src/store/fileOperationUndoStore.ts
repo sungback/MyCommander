@@ -22,6 +22,8 @@ interface FileOperationUndoState {
   lastOperation: FileOperationUndoOperation | null;
   // 이동은 작업 큐에서 비동기로 실행되므로 완료 전까지 jobId별로 보관한다.
   pendingMoveOperations: Record<string, FileOperationUndoOperation>;
+  // 되돌리기 기록을 등록하기 전에 이미 끝난 이동 작업의 결과. submitJob 응답보다 완료 이벤트가 먼저 올 때를 위한 것이다.
+  finishedMoveJobs: Record<string, "completed" | "discarded">;
   recordRenameUndo: (originalPath: string, currentPath: string) => void;
   // 일괄 이름 변경: 여러 항목을 한 번에 되돌릴 수 있게 하나의 작업으로 기록한다.
   recordBatchRenameUndo: (entries: FileOperationUndoEntry[]) => void;
@@ -35,6 +37,22 @@ interface FileOperationUndoState {
 }
 
 let undoSequence = 0;
+
+// 등록되지 않은 이동 작업(검색 결과 이동 등)의 결과가 무한히 쌓이지 않게 최근 것만 유지한다.
+const MAX_FINISHED_MOVE_JOBS = 50;
+
+const withFinishedMoveJob = (
+  finished: Record<string, "completed" | "discarded">,
+  jobId: string,
+  result: "completed" | "discarded"
+) => {
+  const next = { ...finished, [jobId]: result };
+  const keys = Object.keys(next);
+  for (const key of keys.slice(0, Math.max(0, keys.length - MAX_FINISHED_MOVE_JOBS))) {
+    delete next[key];
+  }
+  return next;
+};
 
 // 경로 비교용 정규화. 한글 NFC/NFD 차이, 구분자, 끝 슬래시, 드라이브 루트를 맞춘다.
 const normalizeUndoPath = (path: string) => {
@@ -138,6 +156,7 @@ export const getFileOperationUndoSubtitle = (
 export const useFileOperationUndoStore = create<FileOperationUndoState>((set) => ({
   lastOperation: null,
   pendingMoveOperations: {},
+  finishedMoveJobs: {},
 
   recordRenameUndo: (originalPath, currentPath) =>
     set((state) => {
@@ -163,6 +182,15 @@ export const useFileOperationUndoStore = create<FileOperationUndoState>((set) =>
         return state;
       }
 
+      // 작업이 등록보다 먼저 끝났다면 그 결과를 바로 반영한다.
+      const finishedResult = state.finishedMoveJobs[jobId];
+      if (finishedResult) {
+        const { [jobId]: _finished, ...remainingFinished } = state.finishedMoveJobs;
+        return finishedResult === "completed"
+          ? { lastOperation: operation, finishedMoveJobs: remainingFinished }
+          : { finishedMoveJobs: remainingFinished };
+      }
+
       return {
         pendingMoveOperations: {
           ...state.pendingMoveOperations,
@@ -175,7 +203,10 @@ export const useFileOperationUndoStore = create<FileOperationUndoState>((set) =>
     set((state) => {
       const operation = state.pendingMoveOperations[jobId];
       if (!operation) {
-        return state;
+        // 아직 등록 전이면 결과만 기억해 두었다가 등록 때 반영한다.
+        return {
+          finishedMoveJobs: withFinishedMoveJob(state.finishedMoveJobs, jobId, "completed"),
+        };
       }
 
       const { [jobId]: _completed, ...remaining } = state.pendingMoveOperations;
@@ -188,7 +219,9 @@ export const useFileOperationUndoStore = create<FileOperationUndoState>((set) =>
   discardPendingMoveUndo: (jobId) =>
     set((state) => {
       if (!state.pendingMoveOperations[jobId]) {
-        return state;
+        return {
+          finishedMoveJobs: withFinishedMoveJob(state.finishedMoveJobs, jobId, "discarded"),
+        };
       }
 
       const { [jobId]: _discarded, ...remaining } = state.pendingMoveOperations;

@@ -93,6 +93,36 @@ describe("fileOperationUndoStore", () => {
     ]);
   });
 
+  it("keeps the move undo when the job completes before it is registered", () => {
+    const store = useFileOperationUndoStore.getState();
+
+    // 작은 파일 이동은 submitJob 응답보다 completed 이벤트가 먼저 올 수 있다.
+    store.completePendingMoveUndo("job-fast");
+    store.registerPendingMoveUndo("job-fast", [
+      { originalPath: "/src/a.txt", currentPath: "/dst/a.txt" },
+    ]);
+
+    const state = useFileOperationUndoStore.getState();
+    expect(state.lastOperation?.kind).toBe("move");
+    expect(state.lastOperation?.entries).toEqual([
+      { originalPath: "/src/a.txt", currentPath: "/dst/a.txt" },
+    ]);
+    expect(state.pendingMoveOperations["job-fast"]).toBeUndefined();
+  });
+
+  it("drops the move undo when the job failed before it is registered", () => {
+    const store = useFileOperationUndoStore.getState();
+
+    store.discardPendingMoveUndo("job-failed");
+    store.registerPendingMoveUndo("job-failed", [
+      { originalPath: "/src/a.txt", currentPath: "/dst/a.txt" },
+    ]);
+
+    const state = useFileOperationUndoStore.getState();
+    expect(state.lastOperation).toBeNull();
+    expect(state.pendingMoveOperations["job-failed"]).toBeUndefined();
+  });
+
   it("records a batch rename as one undo operation", () => {
     useFileOperationUndoStore.getState().recordBatchRenameUndo([
       { originalPath: "/d/a.txt", currentPath: "/d/b.txt" },
