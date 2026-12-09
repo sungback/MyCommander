@@ -23,6 +23,8 @@ interface FileOperationUndoState {
   // 이동은 작업 큐에서 비동기로 실행되므로 완료 전까지 jobId별로 보관한다.
   pendingMoveOperations: Record<string, FileOperationUndoOperation>;
   recordRenameUndo: (originalPath: string, currentPath: string) => void;
+  // 일괄 이름 변경: 여러 항목을 한 번에 되돌릴 수 있게 하나의 작업으로 기록한다.
+  recordBatchRenameUndo: (entries: FileOperationUndoEntry[]) => void;
   registerPendingMoveUndo: (
     jobId: string,
     entries: FileOperationUndoEntry[]
@@ -116,6 +118,10 @@ export const getFileOperationUndoSubtitle = (
     return "No rename or move to undo";
   }
 
+  if (operation.kind === "rename" && operation.entries.length > 1) {
+    return `Rename ${operation.entries.length} items back`;
+  }
+
   if (operation.kind === "rename") {
     return `Rename ${getUndoPathBaseName(firstEntry.currentPath)} back to ${getUndoPathBaseName(
       firstEntry.originalPath
@@ -136,6 +142,12 @@ export const useFileOperationUndoStore = create<FileOperationUndoState>((set) =>
   recordRenameUndo: (originalPath, currentPath) =>
     set((state) => {
       const operation = createOperation("rename", [{ originalPath, currentPath }]);
+      return operation ? { lastOperation: operation } : state;
+    }),
+
+  recordBatchRenameUndo: (entries) =>
+    set((state) => {
+      const operation = createOperation("rename", entries);
       return operation ? { lastOperation: operation } : state;
     }),
 

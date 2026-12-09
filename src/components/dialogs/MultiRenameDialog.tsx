@@ -8,6 +8,7 @@ import {
   MultiRenameCaseMode,
 } from "../../features/multiRename";
 import { useDialogStore } from "../../store/dialogStore";
+import { useFileOperationUndoStore } from "../../store/fileOperationUndoStore";
 import { usePanelStore } from "../../store/panelStore";
 import { useMultiRenameForm } from "./useMultiRenameForm";
 
@@ -58,6 +59,13 @@ export const MultiRenameDialog: React.FC = () => {
       setIsSubmitting(true);
       setOperationError(null);
       await fs.applyBatchRename(operations);
+      // 성공한 변경만 되돌리기 대상으로 기록한다.
+      useFileOperationUndoStore.getState().recordBatchRenameUndo(
+        operations.map((operation) => ({
+          originalPath: operation.oldPath,
+          currentPath: operation.newPath,
+        }))
+      );
       // 성공한 뒤에만 닫고 패널을 갱신한다. 실패하면 대화상자를 유지해 오류를 보여 준다.
       closeDialog();
       refreshPanel(multiRenameSession.panelId);

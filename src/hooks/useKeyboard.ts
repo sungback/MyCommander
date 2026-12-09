@@ -5,6 +5,7 @@ import { usePanelStore } from "../store/panelStore";
 import { useFileSystem } from "./useFileSystem";
 import { isMacPlatform, useAppCommands } from "./useAppCommands";
 import { createKeyboardHandler } from "./keyboardShortcuts";
+import { undoLastFileOperation } from "../features/undoLastFileOperation";
 
 export function useKeyboard() {
   const openInfoDialog = useDialogStore((s) => s.openInfoDialog);
@@ -34,7 +35,8 @@ export function useKeyboard() {
     normalizeSelectionToNfc,
     pasteFromClipboard,
   } = useAppCommands();
-  const { cancelDirSizeScan, scanDirSize } = useFileSystem();
+  const fs = useFileSystem();
+  const { cancelDirSizeScan, scanDirSize } = fs;
   const updateEntrySize = usePanelStore((s) => s.updateEntrySize);
   const updateEntrySizeEstimate = usePanelStore((s) => s.updateEntrySizeEstimate);
   const updateEntrySizeProgress = usePanelStore((s) => s.updateEntrySizeProgress);
@@ -80,6 +82,7 @@ export function useKeyboard() {
       updateEntrySize,
       updateEntrySizeEstimate,
       updateEntrySizeProgress,
+      undoLastFileOperation: () => undoLastFileOperation(fs),
     });
 
     // 캡처 단계로 등록해 패널·대화상자 등 하위 요소보다 먼저 단축키를 처리한다.
@@ -120,5 +123,6 @@ export function useKeyboard() {
     scanDirSize,
     updateEntrySizeEstimate,
     updateEntrySizeProgress,
+    fs,
   ]);
 }

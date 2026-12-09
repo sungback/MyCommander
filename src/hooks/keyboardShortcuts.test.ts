@@ -66,6 +66,7 @@ const makeDeps = (overrides: Partial<KeyboardHandlerDependencies> = {}): Keyboar
   runSelectionCommand: vi.fn().mockResolvedValue(undefined),
   openInfoDialog: vi.fn(),
   pasteFromClipboard: vi.fn(),
+  undoLastFileOperation: vi.fn().mockResolvedValue(undefined),
   swapPanels: vi.fn(),
   syncOtherPanelToCurrentPath: vi.fn(),
   cancelDirSizeScan: vi.fn().mockResolvedValue(undefined),
@@ -415,6 +416,24 @@ describe('createKeyboardHandler', () => {
     const handler = createKeyboardHandler(deps);
     handler(makeEvent('c', { ctrlKey: true, code: 'KeyC' }));
     expect(deps.copyToClipboard).toHaveBeenCalledTimes(1);
+  });
+
+  it('Ctrl+Z → calls deps.undoLastFileOperation()', () => {
+    const deps = makeDeps();
+    const handler = createKeyboardHandler(deps);
+    handler(makeEvent('z', { ctrlKey: true, code: 'KeyZ' }));
+    expect(deps.undoLastFileOperation).toHaveBeenCalledTimes(1);
+  });
+
+  it('Cmd+Z in a text field → does not undo file operations', () => {
+    const deps = makeDeps();
+    const handler = createKeyboardHandler(deps);
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    handler(makeEvent('z', { metaKey: true, code: 'KeyZ' }));
+    input.remove();
+    expect(deps.undoLastFileOperation).not.toHaveBeenCalled();
   });
 
   it('Ctrl+V → calls deps.pasteFromClipboard()', () => {

@@ -20,6 +20,10 @@ export interface FileOperationMoveClient {
     targetDir: string,
     overwrite?: boolean
   ) => Promise<void>;
+  // 일괄 이름 변경 되돌리기에 쓴다. 백엔드가 이름 교환(a↔b)을 안전하게 처리한다.
+  applyBatchRename: (
+    operations: { oldPath: string; newPath: string }[]
+  ) => Promise<void>;
 }
 
 export interface SubmitCopyJobArgs {
@@ -131,6 +135,17 @@ export const undoFileOperation = async (
   operation: FileOperationUndoOperation
 ) => {
   const refreshDirectories = getUndoRefreshDirectories(operation);
+
+  if (operation.kind === "rename" && operation.entries.length > 1) {
+    await client.applyBatchRename(
+      operation.entries.map((entry) => ({
+        oldPath: entry.currentPath,
+        newPath: entry.originalPath,
+      }))
+    );
+    useFileOperationUndoStore.getState().clearLastOperation();
+    return refreshDirectories;
+  }
 
   for (const entry of [...operation.entries].reverse()) {
     await client.moveFiles([entry.currentPath], entry.originalPath);

@@ -6,11 +6,8 @@ import { useClipboardStore } from "../../../store/clipboardStore";
 import { useDialogStore } from "../../../store/dialogStore";
 import { useJobStore } from "../../../store/jobStore";
 import { useFileOperationUndoStore } from "../../../store/fileOperationUndoStore";
-import {
-  getUndoRefreshDirectories,
-  submitZipSelectionJob,
-  undoFileOperation,
-} from "../../../features/fileOperationJobs";
+import { submitZipSelectionJob } from "../../../features/fileOperationJobs";
+import { undoLastFileOperation } from "../../../features/undoLastFileOperation";
 import { refreshPanelsForDirectories } from "../../../store/panelRefresh";
 import { usePanelStore } from "../../../store/panelStore";
 import { useDialogPanels } from "../useDialogPanels";
@@ -318,26 +315,12 @@ export const useCommandPaletteActions = (
         );
       },
       undoLastFileOperation: async () => {
-        const operation = useFileOperationUndoStore.getState().lastOperation;
-        if (!operation) {
+        if (!useFileOperationUndoStore.getState().lastOperation) {
           return;
         }
 
         closeDialog();
-        const refreshDirectories = getUndoRefreshDirectories(operation);
-        try {
-          await undoFileOperation(fs, operation);
-          refreshPanelsForDirectories(refreshDirectories);
-          showTransientToast("마지막 파일 작업을 되돌렸습니다.");
-        } catch (error) {
-          console.error("Failed to undo last file operation:", error);
-          // 실패해도 일부 변경이 남았을 수 있으므로 패널은 갱신한다.
-          refreshPanelsForDirectories(refreshDirectories);
-          showTransientToast(
-            getErrorMessage(error, "파일 작업을 되돌리지 못했습니다."),
-            { tone: "error" }
-          );
-        }
+        await undoLastFileOperation(fs);
       },
     }),
     [

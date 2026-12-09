@@ -43,6 +43,8 @@ export interface KeyboardHandlerDependencies
     | "swapPanels"
     | "syncOtherPanelToCurrentPath"
   > {
+  // 마지막 이름 변경·이동 되돌리기(Cmd/Ctrl+Z).
+  undoLastFileOperation: () => Promise<void>;
   cancelDirSizeScan: (scanId: string) => Promise<void>;
   isMac: boolean;
   goBack: (panelId: PanelId) => void;
@@ -67,6 +69,16 @@ export interface KeyboardHandlerDependencies
 
 // 입력창에 포커스가 있으면 복사/붙여넣기 등 텍스트 편집 기본 동작을 가로채지 않기 위한 검사.
 const isInputFocused = () => document.activeElement?.tagName === "INPUT";
+
+// 되돌리기는 텍스트 편집의 Undo와 겹치므로 textarea·contenteditable까지 포함해 검사한다.
+const isTextEditingFocused = () => {
+  const element = document.activeElement;
+  return (
+    isInputFocused() ||
+    element?.tagName === "TEXTAREA" ||
+    (element instanceof HTMLElement && element.isContentEditable)
+  );
+};
 
 // 이벤트 시점의 최신 스토어 상태를 읽는다(핸들러가 오래 살아 있어 클로저로 캡처하면 낡은 값이 된다).
 const getActivePanelSnapshot = () => {
@@ -216,6 +228,14 @@ const handleModifiedShortcut = (
     event.preventDefault();
     const state = usePanelStore.getState();
     deps.setPanelViewMode(state.activePanel, "detailed");
+    return true;
+  }
+
+  if (hasCommandModifier && !event.shiftKey && !event.altKey && event.code === "KeyZ") {
+    if (!isTextEditingFocused()) {
+      event.preventDefault();
+      void deps.undoLastFileOperation();
+    }
     return true;
   }
 

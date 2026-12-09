@@ -93,6 +93,27 @@ describe("fileOperationUndoStore", () => {
     ]);
   });
 
+  it("records a batch rename as one undo operation", () => {
+    useFileOperationUndoStore.getState().recordBatchRenameUndo([
+      { originalPath: "/d/a.txt", currentPath: "/d/b.txt" },
+      { originalPath: "/d/b.txt", currentPath: "/d/a.txt" },
+      { originalPath: "/d/same.txt", currentPath: "/d/same.txt" },
+    ]);
+
+    const operation = useFileOperationUndoStore.getState().lastOperation;
+    expect(operation?.kind).toBe("rename");
+    expect(operation?.entries).toHaveLength(2);
+    expect(getFileOperationUndoSubtitle(operation ?? null)).toBe("Rename 2 items back");
+  });
+
+  it("ignores a batch rename without real changes", () => {
+    useFileOperationUndoStore
+      .getState()
+      .recordBatchRenameUndo([{ originalPath: "/d/a.txt", currentPath: "/d/a.txt" }]);
+
+    expect(useFileOperationUndoStore.getState().lastOperation).toBeNull();
+  });
+
   it("maps single exact-target move destinations directly", () => {
     expect(
       buildMoveUndoEntries(["/home/user/a.txt"], "/target/renamed.txt", {

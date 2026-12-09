@@ -118,13 +118,63 @@ describe("fileOperationJobs", () => {
     const moveFiles = vi.fn().mockResolvedValue(undefined);
     useFileOperationUndoStore.setState({ lastOperation: operation });
 
-    await expect(undoFileOperation({ moveFiles }, operation)).resolves.toEqual(
+    await expect(
+      undoFileOperation({ moveFiles, applyBatchRename: vi.fn() }, operation)
+    ).resolves.toEqual(
       ["/source", "/target"]
     );
 
     expect(moveFiles).toHaveBeenNthCalledWith(1, ["/target/b.txt"], "/source/b.txt");
     expect(moveFiles).toHaveBeenNthCalledWith(2, ["/target/a.txt"], "/source/a.txt");
     expect(useFileOperationUndoStore.getState().lastOperation).toBeNull();
+  });
+
+  it("undoes a batch rename with one applyBatchRename call so swaps stay safe", async () => {
+    const operation = {
+      id: "rename-1",
+      kind: "rename" as const,
+      createdAt: 1,
+      entries: [
+        { originalPath: "/dir/a.txt", currentPath: "/dir/b.txt" },
+        { originalPath: "/dir/b.txt", currentPath: "/dir/a.txt" },
+      ],
+    };
+    const moveFiles = vi.fn();
+    const applyBatchRename = vi.fn().mockResolvedValue(undefined);
+    useFileOperationUndoStore.setState({ lastOperation: operation });
+
+    await expect(
+      undoFileOperation({ moveFiles, applyBatchRename }, operation)
+    ).resolves.toEqual(["/dir"]);
+
+    expect(applyBatchRename).toHaveBeenCalledWith([
+      { oldPath: "/dir/b.txt", newPath: "/dir/a.txt" },
+      { oldPath: "/dir/a.txt", newPath: "/dir/b.txt" },
+    ]);
+    expect(moveFiles).not.toHaveBeenCalled();
+    expect(useFileOperationUndoStore.getState().lastOperation).toBeNull();
+  });
+
+  it("keeps the undo record when the batch rename undo fails", async () => {
+    const operation = {
+      id: "rename-2",
+      kind: "rename" as const,
+      createdAt: 1,
+      entries: [
+        { originalPath: "/dir/a.txt", currentPath: "/dir/x.txt" },
+        { originalPath: "/dir/b.txt", currentPath: "/dir/y.txt" },
+      ],
+    };
+    useFileOperationUndoStore.setState({ lastOperation: operation });
+
+    await expect(
+      undoFileOperation(
+        { moveFiles: vi.fn(), applyBatchRename: vi.fn().mockRejectedValue(new Error("fail")) },
+        operation
+      )
+    ).rejects.toThrow("fail");
+
+    expect(useFileOperationUndoStore.getState().lastOperation).toEqual(operation);
   });
 
   it("deduplicates directories to refresh after undo", () => {
