@@ -50,6 +50,7 @@ export const CopyConflictDialog = ({
           </button>
           <button
             type="button"
+            autoFocus
             onClick={onSkipExisting}
             disabled={isSubmitting}
             className="px-4 py-1.5 min-w-[100px] text-sm bg-bg-secondary hover:bg-bg-hover rounded border border-border-color focus:outline-none focus:ring-1 focus:ring-accent-color transition-colors disabled:cursor-not-allowed disabled:opacity-60"
@@ -58,7 +59,6 @@ export const CopyConflictDialog = ({
           </button>
           <button
             type="button"
-            autoFocus
             onClick={onOverwriteAll}
             disabled={isSubmitting}
             className="px-4 py-1.5 min-w-[100px] text-sm bg-bg-selected hover:opacity-90 rounded border border-transparent focus:outline-none focus:ring-1 focus:ring-white transition-opacity disabled:cursor-not-allowed disabled:opacity-60"

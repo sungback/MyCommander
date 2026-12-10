@@ -1,10 +1,11 @@
 //! 이동 명령. 같은 볼륨은 rename, 다른 볼륨은 복사 후 원본 삭제로 처리하고 덮어쓰기는 백업으로 보호한다.
 
-use super::copy::copy_path_to_destination;
+use super::copy::copy_path_preserving_links;
 use super::path_utils::{normalize_target_path, remove_path};
 use crate::commands::fs::shared::{
-    is_operation_cancelled, validate_fs_path, validate_fs_paths, ProgressPayload,
+    entry_identity, is_operation_cancelled, validate_fs_path, validate_fs_paths, ProgressPayload,
 };
+use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -58,6 +59,8 @@ where
     let total = source_paths.len() as u64;
     let multiple_sources = source_paths.len() > 1;
 
+    let mut placed = HashSet::new();
+
     for (index, path) in source_paths.iter().enumerate() {
         if is_operation_cancelled(cancel_flag.as_deref()) {
             return Err("Operation cancelled.".to_string());
@@ -71,7 +74,17 @@ where
 
         ensure_move_destination_valid(src, &dest, &file_name_str, overwrite)?;
 
+        // 덮어쓰기에서 같은 이름의 원본이 여럿이면 앞에 옮긴 항목이 사라지므로 멈춘다.
+        if overwrite && entry_identity(&dest).is_some_and(|id| placed.contains(&id)) {
+            return Err(format!(
+                "Multiple items have the same name, so overwriting would keep only one: {file_name_str}"
+            ));
+        }
+
         move_path_to_destination(src, &dest, overwrite, cancel_flag.as_deref())?;
+        if let Some(id) = entry_identity(&dest) {
+            placed.insert(id);
+        }
         emit_progress(ProgressPayload {
             operation: "move".to_string(),
             current: (index + 1) as u64,
@@ -91,6 +104,26 @@ fn move_path_to_destination(
 ) -> Result<(), String> {
     // 덮어쓰기는 기존 대상을 바로 지우지 않고 임시 이름으로 옮겨 둔 뒤, 이동에 성공했을 때만 삭제한다.
     if overwrite && destination.exists() {
+        // 원본을 품은 상위 폴더와 합치면 원본 안의 파일끼리 덮어쓸 수 있다.
+        if let (Ok(source_path), Ok(destination_path)) =
+            (source.canonicalize(), destination.canonicalize())
+        {
+            if source_path.starts_with(&destination_path) {
+                return Err(format!(
+                    "Cannot overwrite a folder that contains the source: {}",
+                    source.display()
+                ));
+            }
+        }
+        if is_real_directory(source) && is_real_directory(destination) {
+            return merge_directory_into(source, destination, cancel_flag);
+        }
+        if is_real_directory(source) != is_real_directory(destination) {
+            return Err(format!(
+                "Cannot overwrite a folder with a file or a file with a folder: {}",
+                destination.display()
+            ));
+        }
         return move_path_to_existing_destination(source, destination, cancel_flag);
     }
 
@@ -100,6 +133,36 @@ fn move_path_to_destination(
         |source, destination| fs::rename(source, destination),
         cancel_flag,
     )
+}
+
+fn is_real_directory(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+}
+
+/// 폴더 덮어쓰기 이동은 합친다. 대상 폴더를 통째로 바꾸면 대상에만 있던 파일이 영구 삭제되기 때문이다.
+fn merge_directory_into(
+    source: &Path,
+    destination: &Path,
+    cancel_flag: Option<&AtomicBool>,
+) -> Result<(), String> {
+    let entries = fs::read_dir(source)
+        .and_then(|entries| entries.collect::<Result<Vec<_>, _>>())
+        .map_err(|e| e.to_string())?;
+
+    for entry in entries {
+        if is_operation_cancelled(cancel_flag) {
+            return Err("Operation cancelled.".to_string());
+        }
+        let target = destination.join(entry.file_name());
+        // 깨진 링크도 존재하는 항목으로 보고 같은 규칙을 적용한다.
+        if fs::symlink_metadata(&target).is_ok() {
+            move_path_to_destination(&entry.path(), &target, true, cancel_flag)?;
+        } else {
+            move_path_to_destination(&entry.path(), &target, false, cancel_flag)?;
+        }
+    }
+
+    fs::remove_dir(source).map_err(|e| e.to_string())
 }
 
 fn move_path_to_existing_destination(
@@ -176,8 +239,7 @@ fn move_path_across_filesystems(
 
     // 임시 이름으로 먼저 복사하고 끝난 뒤에만 최종 이름으로 rename한다. 도중에 실패·취소돼도 대상 위치에 불완전한 항목이 남지 않는다.
     let temporary_destination = get_temporary_move_path(destination)?;
-    if let Err(error) = copy_path_to_destination(source, &temporary_destination, false, cancel_flag)
-    {
+    if let Err(error) = copy_path_preserving_links(source, &temporary_destination, cancel_flag) {
         let _ = remove_path(&temporary_destination);
         return Err(error);
     }

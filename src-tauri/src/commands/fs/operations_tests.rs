@@ -81,10 +81,16 @@ fn cross_filesystem_move_cleans_temporary_destination_when_copy_fails() {
     let source = tmp.join("source");
     let target_dir = tmp.join("target");
     let target = target_dir.join("source");
-    fs::create_dir_all(source.join("real_dir")).unwrap();
+    fs::create_dir_all(&source).unwrap();
     fs::create_dir_all(&target_dir).unwrap();
     fs::write(source.join("notes.txt"), b"hello").unwrap();
-    std::os::unix::fs::symlink(source.join("real_dir"), source.join("dir_link")).unwrap();
+    // 읽을 수 없는 파일로 복사를 실패시킨다.
+    fs::write(source.join("locked"), b"secret").unwrap();
+    fs::set_permissions(
+        source.join("locked"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o000),
+    )
+    .unwrap();
 
     let result = move_path_to_destination_with_rename(
         &source,

@@ -1,8 +1,9 @@
 //! 복사 Tauri 명령과 진행률 래퍼. 이름 충돌·진행률·실제 전송은 하위 모듈이 나눠 맡는다.
 
 use crate::commands::fs::shared::{
-    is_operation_cancelled, validate_fs_path, validate_fs_paths, ProgressPayload,
+    entry_identity, is_operation_cancelled, validate_fs_path, validate_fs_paths, ProgressPayload,
 };
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -21,7 +22,7 @@ mod copy_transfer;
 pub(crate) use copy_conflicts::collect_copy_conflicts;
 use copy_naming::make_copy_name;
 use copy_progress::{emit_copy_progress, file_name_for_progress};
-pub(crate) use copy_transfer::copy_path_to_destination;
+pub(crate) use copy_transfer::{copy_path_preserving_links, copy_path_to_destination};
 
 /// 프런트엔드가 직접 부르는 복사 명령. 경로를 검증하고, 취소 없이 실행하며 "fs-progress" 이벤트로 진행률을 보낸다.
 #[tauri::command(rename_all = "snake_case")]
@@ -93,11 +94,26 @@ where
         }
 
         let mut saved_names = Vec::with_capacity(source_paths.len());
+        let mut placed = HashSet::new();
         for (index, source) in source_paths.iter().enumerate() {
             if is_operation_cancelled(cancel_flag.as_deref()) {
                 return Err("Operation cancelled.".to_string());
             }
             let file_name = file_name_for_progress(source);
+            // 덮어쓰기에서 같은 이름의 원본이 여럿이면 앞에 복사한 항목이 사라지므로 멈춘다.
+            let destination = Path::new(source)
+                .file_name()
+                .map(|name| target_root.join(name));
+            if overwrite
+                && destination
+                    .as_deref()
+                    .and_then(entry_identity)
+                    .is_some_and(|id| placed.contains(&id))
+            {
+                return Err(format!(
+                    "Multiple items have the same name, so overwriting would keep only one: {file_name}"
+                ));
+            }
             let saved = copy_path_into_dir(
                 Path::new(source),
                 target_root,
@@ -105,6 +121,9 @@ where
                 overwrite,
                 cancel_flag.as_deref(),
             )?;
+            if let Some(id) = entry_identity(&target_root.join(&saved)) {
+                placed.insert(id);
+            }
             saved_names.push(saved);
             emit_copy_progress(&emit_progress, (index + 1) as u64, total, file_name);
         }

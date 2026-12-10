@@ -1,6 +1,6 @@
 //! 새 파일 만들기와 이름 바꾸기. 기존 항목을 덮어쓰지 않으며, 일괄 이름 바꾸기는 실패 시 되돌린다.
 
-use crate::commands::fs::shared::{validate_fs_path, validate_fs_paths};
+use crate::commands::fs::shared::{entry_identity, validate_fs_path, validate_fs_paths};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -171,7 +171,11 @@ pub(crate) fn apply_batch_rename_operations(
         }
 
         // 대상이 이미 있어도 같은 일괄 작업에서 옮겨질 항목이면 허용한다.
-        if new_path.exists() && !old_paths.contains(new_path) {
+        // 대소문자만 바꾸는 경우처럼 자기 자신을 가리키면 허용한다.
+        if new_path.exists()
+            && !old_paths.contains(new_path)
+            && entry_identity(new_path) != entry_identity(old_path)
+        {
             return Err(format!(
                 "Target path already exists: {}",
                 new_path.display()
@@ -203,10 +207,20 @@ pub(crate) fn apply_batch_rename_operations(
     }
 
     for (i, operation) in prepared_operations.iter().enumerate() {
-        if let Err(error) = fs::rename(&operation.temp_path, &operation.new_path) {
+        // 원본은 모두 임시 이름으로 옮겼으므로 여기 남아 있으면 충돌이다. 대소문자만 다른 두 대상도 잡힌다.
+        let renamed = if fs::symlink_metadata(&operation.new_path).is_ok() {
+            Err(format!(
+                "Target path already exists: {}",
+                operation.new_path.display()
+            ))
+        } else {
+            fs::rename(&operation.temp_path, &operation.new_path).map_err(|e| e.to_string())
+        };
+        if let Err(error) = renamed {
+            // 이름을 맞바꾼 항목이 서로 덮어쓰지 않게, 전부 임시 이름으로 되돌린 뒤 원래 이름을 복원한다.
             rollback_target_renames(&prepared_operations[..i]);
-            rollback_pending_temp_renames(&prepared_operations[i..]);
-            return Err(error.to_string());
+            rollback_temp_renames(&prepared_operations);
+            return Err(error);
         }
     }
 
@@ -237,23 +251,16 @@ fn get_temporary_rename_path(path: &Path, index: usize) -> Result<PathBuf, Strin
     ))
 }
 
-// 1단계 실패 시: 임시 이름으로 옮긴 항목을 원래 이름으로 되돌린다.
+// 임시 이름으로 옮긴 항목을 원래 이름으로 되돌린다.
 fn rollback_temp_renames(operations: &[PreparedBatchRenameOperation]) {
     for operation in operations.iter().rev() {
         let _ = fs::rename(&operation.temp_path, &operation.old_path);
     }
 }
 
-// 2단계 실패 시: 이미 최종 이름이 된 항목을 원래 이름으로 되돌린다.
+// 2단계 실패 시: 이미 최종 이름이 된 항목을 임시 이름으로 되돌린다.
 fn rollback_target_renames(operations: &[PreparedBatchRenameOperation]) {
     for operation in operations.iter().rev() {
-        let _ = fs::rename(&operation.new_path, &operation.old_path);
-    }
-}
-
-// 2단계 실패 시: 아직 임시 이름에 남은 항목을 원래 이름으로 되돌린다.
-fn rollback_pending_temp_renames(operations: &[PreparedBatchRenameOperation]) {
-    for operation in operations.iter().rev() {
-        let _ = fs::rename(&operation.temp_path, &operation.old_path);
+        let _ = fs::rename(&operation.new_path, &operation.temp_path);
     }
 }

@@ -12,4 +12,5 @@ fn create_test_dir(name: &str) -> PathBuf {
 mod archive;
 mod metadata;
 mod operations;
+mod safety;
 mod shared;

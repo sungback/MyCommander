@@ -3,15 +3,34 @@
 use super::super::path_utils::{normalize_target_path, remove_path};
 use crate::commands::fs::shared::is_operation_cancelled;
 use std::fs::{self, OpenOptions};
-use std::io::{self, ErrorKind};
+use std::io::ErrorKind;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// 검증을 거친 뒤 파일은 바로, 폴더는 재귀로 복사한다. overwrite=false면 기존 대상을 절대 덮어쓰지 않는다.
 pub(crate) fn copy_path_to_destination(
     source: &Path,
     destination: &Path,
     overwrite: bool,
+    cancel_flag: Option<&AtomicBool>,
+) -> Result<(), String> {
+    copy_path(source, destination, overwrite, false, cancel_flag)
+}
+
+/// 다른 볼륨 이동용. 폴더 안의 링크를 내용으로 바꾸지 않고 링크로 다시 만든다(unix).
+pub(crate) fn copy_path_preserving_links(
+    source: &Path,
+    destination: &Path,
+    cancel_flag: Option<&AtomicBool>,
+) -> Result<(), String> {
+    copy_path(source, destination, false, true, cancel_flag)
+}
+
+fn copy_path(
+    source: &Path,
+    destination: &Path,
+    overwrite: bool,
+    preserve_links: bool,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<(), String> {
     let source_metadata = fs::metadata(source).map_err(|e| e.to_string())?;
@@ -46,6 +65,18 @@ pub(crate) fn copy_path_to_destination(
 
     if source_metadata.is_dir() {
         let normalized_destination = normalize_target_path(destination)?;
+        // 원본을 품은 상위 폴더에 덮어쓰면 읽고 있는 원본 안의 파일이 바뀔 수 있다.
+        if overwrite
+            && destination
+                .canonicalize()
+                .is_ok_and(|destination| source_canonical.starts_with(destination))
+        {
+            return Err(format!(
+                "Cannot overwrite a folder that contains the source: {}",
+                source.display()
+            ));
+        }
+
         // 폴더를 자기 하위로 복사하면 끝없이 커지므로 시작 전에 막는다.
         if normalized_destination.starts_with(&source_canonical) {
             return Err(format!(
@@ -54,7 +85,9 @@ pub(crate) fn copy_path_to_destination(
             ));
         }
 
-        if let Err(error) = copy_directory_recursive(source, destination, overwrite, cancel_flag) {
+        if let Err(error) =
+            copy_directory_recursive(source, destination, overwrite, preserve_links, cancel_flag)
+        {
             // 실패한 부분 복사본은 새로 만든 경우에만 지운다. 덮어쓰기 모드에서는 기존 데이터가 섞여 있어 지우면 원본 대상을 잃는다.
             if !overwrite {
                 let _ = remove_path(destination);
@@ -71,6 +104,7 @@ fn copy_directory_recursive(
     source: &Path,
     destination: &Path,
     overwrite: bool,
+    preserve_links: bool,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<(), String> {
     use walkdir::WalkDir;
@@ -91,6 +125,12 @@ fn copy_directory_recursive(
         })?;
     }
 
+    // 새로 만든 폴더의 권한은 내용을 다 쓴 뒤에 옮긴다. 읽기 전용 폴더도 채울 수 있어야 한다.
+    let mut created_directories = Vec::new();
+    if !overwrite {
+        created_directories.push((source.to_path_buf(), destination.to_path_buf()));
+    }
+
     for entry in WalkDir::new(source) {
         // 항목마다 취소 플래그를 확인해 큰 폴더 복사도 중간에 멈출 수 있게 한다.
         if is_operation_cancelled(cancel_flag) {
@@ -108,12 +148,24 @@ fn copy_directory_recursive(
         let destination_path = destination.join(relative_path);
 
         if entry.file_type().is_dir() {
+            if !destination_path.exists() {
+                created_directories.push((entry_path.to_path_buf(), destination_path.clone()));
+            }
             fs::create_dir_all(&destination_path).map_err(|e| e.to_string())?;
             continue;
         }
 
         // WalkDir은 링크를 따라가지 않는다. 폴더를 가리키는 링크는 파일처럼 복사할 수 없어 중단한다.
         if entry.file_type().is_symlink() {
+            #[cfg(unix)]
+            if preserve_links {
+                let target = fs::read_link(entry_path).map_err(|e| e.to_string())?;
+                std::os::unix::fs::symlink(target, &destination_path).map_err(|e| e.to_string())?;
+                continue;
+            }
+            #[cfg(not(unix))]
+            let _ = preserve_links;
+
             let metadata = fs::metadata(entry_path).map_err(|e| e.to_string())?;
             if metadata.is_dir() {
                 return Err(format!(
@@ -124,6 +176,11 @@ fn copy_directory_recursive(
         }
 
         copy_file_to_destination(entry_path, &destination_path, overwrite, cancel_flag)?;
+    }
+
+    for (from, to) in created_directories.iter().rev() {
+        let permissions = fs::metadata(from).map_err(|e| e.to_string())?.permissions();
+        fs::set_permissions(to, permissions).map_err(|e| e.to_string())?;
     }
 
     Ok(())
@@ -144,18 +201,60 @@ fn copy_file_to_destination(
     }
 
     if overwrite {
-        fs::copy(source, destination).map_err(|e| e.to_string())?;
-        return Ok(());
+        return replace_file(source, destination);
     }
 
-    copy_file_without_overwrite(source, destination)?;
+    copy_file_without_overwrite(source, destination)
+}
+
+/// 권한·수정 시각까지 옮긴다. macOS는 `fs::copy`가 확장 속성까지 보존하고, Windows는 수정 시각을 보존한다.
+fn copy_file_with_metadata(source: &Path, destination: &Path) -> Result<(), String> {
+    fs::copy(source, destination).map_err(|e| e.to_string())?;
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let modified = fs::metadata(source)
+            .and_then(|metadata| metadata.modified())
+            .map_err(|e| e.to_string())?;
+        // 읽기 전용 파일도 소유자는 수정 시각을 바꿀 수 있다.
+        fs::File::open(destination)
+            .and_then(|file| file.set_modified(modified))
+            .map_err(|e| e.to_string())?;
+    }
+
     Ok(())
 }
 
+/// 같은 폴더의 임시 파일에 다 쓴 뒤 rename한다. 도중에 실패해도 기존 대상이 남고, 대상이 링크면 링크 대상을 건드리지 않는다.
+fn replace_file(source: &Path, destination: &Path) -> Result<(), String> {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+    let parent = destination.parent().ok_or_else(|| {
+        format!(
+            "Could not find parent directory for {}",
+            destination.display()
+        )
+    })?;
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let temporary = parent.join(format!(
+        ".__mycommander_copy_{seed}_{}",
+        NEXT_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+
+    let result = copy_file_without_overwrite(source, &temporary)
+        .and_then(|()| fs::rename(&temporary, destination).map_err(|e| e.to_string()));
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
 fn copy_file_without_overwrite(source: &Path, destination: &Path) -> Result<(), String> {
-    let mut source_file = fs::File::open(source).map_err(|e| e.to_string())?;
-    // create_new로 열어 존재 확인과 생성 사이의 경쟁 없이 기존 파일 덮어쓰기를 막는다.
-    let mut destination_file = OpenOptions::new()
+    // create_new로 이름을 먼저 선점해 존재 확인과 생성 사이의 경쟁 없이 기존 파일 덮어쓰기를 막는다.
+    OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(destination)
@@ -168,10 +267,7 @@ fn copy_file_without_overwrite(source: &Path, destination: &Path) -> Result<(), 
         })?;
 
     // 복사 도중 실패하면 방금 만든 불완전한 파일을 남기지 않는다.
-    if let Err(error) = io::copy(&mut source_file, &mut destination_file) {
+    copy_file_with_metadata(source, destination).inspect_err(|_| {
         let _ = fs::remove_file(destination);
-        return Err(error.to_string());
-    }
-
-    Ok(())
+    })
 }

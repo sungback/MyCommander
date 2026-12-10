@@ -11,6 +11,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - **파일명:** 한글 이름을 NFD로 강제 변환하지 않습니다. NFC 이름이 분해되지 않도록 보존합니다.
 - **새 파일 입력:** 기본 파일명은 빈 칸입니다. `New File.txt` 같은 값을 미리 넣지 않습니다.
 - **표시 경로와 접근 경로:** `currentPath`는 UI·히스토리용이고 `resolvedPath`는 실제 파일 접근용입니다. CloudStorage와 symlink에서도 표시 경로를 유지합니다. 접근 경로 선택에는 [path.ts](src/utils/path.ts)의 `coalescePanelPath`를 사용합니다. 이 함수는 빈 `resolvedPath`도 처리하므로 단순한 `??`로 대체하지 않습니다.
+- **덮어쓰기:** 복사·이동의 폴더 덮어쓰기는 합칩니다. 대상에만 있는 파일을 지우지 않습니다. 파일 덮어쓰기 복사는 임시 파일을 거치고, 덮어쓰기 이동은 되돌리기에 등록하지 않습니다. 같은 이름의 원본 여러 개를 덮어쓰거나 원본을 품은 폴더에 덮어쓰는 작업은 거부합니다.
 - **삭제:** 휴지통 이동과 영구 삭제를 구분합니다. 휴지통 이동 실패를 영구 삭제로 대체하지 않습니다. 영구 삭제의 `confirmed_path_count` 확인을 유지합니다.
 
 ## 코드 위치
@@ -45,7 +46,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - 파일 작업 뒤 갱신은 [panelRefresh.ts](src/store/panelRefresh.ts)의 공통 함수를 사용합니다. 같은 폴더를 보는 반대 패널과 확장된 하위 폴더도 고려해야 합니다.
 - 이전에 읽은 Zustand 객체로 최신 상태를 덮어쓰지 않도록 주의합니다. 중간에 동기 action을 호출한 뒤 오래된 snapshot을 저장하는 패턴을 피합니다.
 - 패널 `files`에는 루트 항목만 있습니다. 확장된 하위 항목은 [fileEntryElement.ts](src/components/panel/fileEntryElement.ts)의 `data-entry-*` 정보와 [usePanelContextMenu.ts](src/components/panel/usePanelContextMenu.ts)의 처리 경로를 확인합니다.
-- [syncExecution.ts](src/features/syncExecution.ts)는 상대 경로를 유지해 대상 경로를 만들고, 폴더 전체 작업에 포함되는 자식 작업을 제외합니다. 파일·폴더가 엇갈린 항목(`isKindMismatch`)은 화면·일괄 방향 지정·실행에서 모두 제외합니다. 비교에서 읽지 못한 경로(깨진 링크, 권한 없음)는 [sync_commands.rs](src-tauri/src/commands/sync_commands.rs)가 양쪽 결과에서 빼고 `skipped`로 알립니다. 그 항목을 품은 한쪽 전용 폴더는 통째 복사 대신 읽을 수 있는 하위 항목을 개별로 보여줍니다. 한쪽만 있는 것으로 보여 덮어쓰지 않게 하기 위해서입니다.
+- [syncExecution.ts](src/features/syncExecution.ts)는 상대 경로를 유지해 대상 경로를 만들고, 폴더 전체 작업에 포함되는 자식 작업을 제외합니다. 파일·폴더가 엇갈린 항목(`isKindMismatch`)은 화면·일괄 방향 지정·실행에서 모두 제외합니다. 비교에서 읽지 못한 경로(깨진 링크, 권한 없음)는 [sync_commands.rs](src-tauri/src/commands/sync_commands.rs)가 양쪽 결과에서 빼고 `skipped`로 알립니다. 그 항목을 품은 한쪽 전용 폴더는 통째 복사 대신 읽을 수 있는 하위 항목을 개별로 보여줍니다. 한쪽만 있는 것으로 보여 덮어쓰지 않게 하기 위해서입니다. 대소문자·NFC/NFD만 다른 이름은 파일시스템이 같은 항목으로 보면 한 행으로 짝짓고, 한쪽에만 있는 항목은 덮어쓰기 없이 복사합니다. 종류가 엇갈린 항목의 하위 항목은 결과에서 뺍니다.
 
 ### 파일 내용 비교
 

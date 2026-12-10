@@ -124,3 +124,27 @@ pub(crate) fn validate_fs_paths(paths: &[String]) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// 파일시스템이 같은 항목으로 보는지 비교하기 위한 식별자. 대소문자·NFC/NFD만 다른 이름도 같게 나온다.
+#[cfg(unix)]
+pub(crate) type EntryId = (u64, u64);
+#[cfg(not(unix))]
+pub(crate) type EntryId = std::path::PathBuf;
+
+/// 링크는 따라가지 않고 링크 자체를 식별한다. 항목이 없으면 None.
+pub(crate) fn entry_identity(path: &std::path::Path) -> Option<EntryId> {
+    let metadata = std::fs::symlink_metadata(path).ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some((metadata.dev(), metadata.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        if metadata.file_type().is_symlink() {
+            Some(path.to_path_buf())
+        } else {
+            path.canonicalize().ok()
+        }
+    }
+}

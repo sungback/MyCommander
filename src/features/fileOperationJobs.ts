@@ -106,7 +106,11 @@ export const submitMoveJobWithUndo = async ({
     ...(overwrite ? { overwrite: true } : {}),
   });
 
-  if (job?.id) {
+  // 덮어쓰기·폴더 합치기는 이전 상태를 되살릴 수 없으므로 되돌리기에 등록하지 않는다.
+  // 이전 기록이 대신 되돌려지지 않게 함께 비운다.
+  if (overwrite) {
+    useFileOperationUndoStore.getState().clearLastOperation();
+  } else if (job?.id) {
     useFileOperationUndoStore.getState().registerPendingMoveUndo(
       job.id,
       buildMoveUndoEntries(sourcePaths, targetDir, { targetIsDirectory })
