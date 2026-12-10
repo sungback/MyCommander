@@ -383,3 +383,41 @@ fn compare_directories_drops_one_sided_folder_holding_a_skipped_item() {
     fs::remove_dir_all(left).expect("cleanup");
     fs::remove_dir_all(right).expect("cleanup");
 }
+
+#[test]
+fn compare_directories_pairs_names_the_filesystem_treats_as_equal() {
+    let left = unique_temp_dir("alias-left");
+    let right = unique_temp_dir("alias-right");
+    fs::write(left.join("\u{D55C}.txt"), "left").expect("write nfc");
+    fs::write(right.join("\u{1112}\u{1161}\u{11AB}.txt"), "right!").expect("write nfd");
+
+    // NFC/NFD를 구분하는 파일시스템(Linux 등)에서는 서로 다른 파일이 맞다.
+    if right.join("\u{D55C}.txt").exists() {
+        let items = compare(&left, &right).expect("compare").items;
+        assert_eq!(items.len(), 1, "alias names must be one row");
+        assert!(items[0].left_path.is_some() && items[0].right_path.is_some());
+    }
+
+    fs::remove_dir_all(left).expect("cleanup left");
+    fs::remove_dir_all(right).expect("cleanup right");
+}
+
+#[test]
+fn compare_directories_hides_children_of_kind_mismatch() {
+    let left = unique_temp_dir("kind-left");
+    let right = unique_temp_dir("kind-right");
+    fs::create_dir_all(left.join("item")).expect("create dir");
+    fs::write(left.join("item/child"), "x").expect("write child");
+    fs::write(right.join("item"), "file").expect("write file");
+
+    let names: Vec<String> = compare(&left, &right)
+        .expect("compare")
+        .items
+        .into_iter()
+        .map(|item| item.rel_path)
+        .collect();
+    assert_eq!(names, vec!["item"]);
+
+    fs::remove_dir_all(left).expect("cleanup left");
+    fs::remove_dir_all(right).expect("cleanup right");
+}

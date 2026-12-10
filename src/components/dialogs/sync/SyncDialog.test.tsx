@@ -410,6 +410,6 @@ describe("SyncDialog", () => {
       expect(mockCopyFiles).toHaveBeenCalledTimes(1);
     });
 
-    expect(mockCopyFiles).toHaveBeenCalledWith(["/left/docs"], "/right/docs", false, true);
+    expect(mockCopyFiles).toHaveBeenCalledWith(["/left/docs"], "/right/docs", false, false);
   });
 });

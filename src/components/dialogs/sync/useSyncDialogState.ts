@@ -175,7 +175,10 @@ export const useSyncDialogState = ({
       for (const operation of operations) {
         try {
           // 항목 하나가 실패해도 나머지는 계속 진행하고 마지막에 모아서 보고한다
-          await fs.copyFiles([operation.sourcePath], operation.targetPath, false, true);
+          // 한쪽에만 있던 항목은 덮어쓰지 않는다. 비교 뒤 생겼거나 이름 표기만 다른 항목을 지우지 않기 위해서다.
+          const isOneSided =
+            operation.status === "LeftOnly" || operation.status === "RightOnly";
+          await fs.copyFiles([operation.sourcePath], operation.targetPath, false, !isOneSided);
         } catch (itemError) {
           console.error(`Failed to sync ${operation.relPath}:`, itemError);
           failures.push({

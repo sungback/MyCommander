@@ -1,4 +1,5 @@
 use super::fs::metadata::is_hidden_entry;
+use super::fs::shared::{entry_identity, EntryId};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
@@ -187,6 +188,53 @@ fn scan_directory(
     Ok((files, skipped))
 }
 
+/// 대소문자나 NFC/NFD만 달라 파일시스템이 같은 항목으로 보는 이름은 왼쪽 이름으로 짝짓는다.
+/// 짝짓지 않으면 양쪽 전용 항목이 되어 복사할 때 상대 파일을 덮어쓴다.
+fn pair_alias_names(
+    left: &str,
+    left_files: &HashMap<String, FileInfo>,
+    right: &str,
+    right_files: &mut HashMap<String, FileInfo>,
+) {
+    let identities = |files: &HashMap<String, FileInfo>,
+                      other: &HashMap<String, FileInfo>|
+     -> HashMap<EntryId, String> {
+        files
+            .iter()
+            .filter(|(rel, _)| !other.contains_key(*rel))
+            .filter_map(|(rel, info)| Some((entry_identity(Path::new(&info.path))?, rel.clone())))
+            .collect()
+    };
+    let right_only = identities(right_files, left_files);
+    let left_only = identities(left_files, right_files);
+    if right_only.is_empty() || left_only.is_empty() {
+        return;
+    }
+
+    let mut renames: HashMap<String, String> = HashMap::new();
+    // 왼쪽 이름을 오른쪽에서 찾고, 오른쪽 이름을 왼쪽에서 찾는다(한쪽만 대소문자를 구분할 수 있다).
+    for left_rel in left_only.values() {
+        if let Some(right_rel) =
+            entry_identity(&Path::new(right).join(left_rel)).and_then(|id| right_only.get(&id))
+        {
+            renames.insert(right_rel.clone(), left_rel.clone());
+        }
+    }
+    for right_rel in right_only.values() {
+        if let Some(left_rel) =
+            entry_identity(&Path::new(left).join(right_rel)).and_then(|id| left_only.get(&id))
+        {
+            renames.insert(right_rel.clone(), left_rel.clone());
+        }
+    }
+
+    for (right_rel, left_rel) in renames {
+        if let Some(info) = right_files.remove(&right_rel) {
+            right_files.insert(left_rel, info);
+        }
+    }
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn compare_directories(
     left: String,
@@ -194,7 +242,8 @@ pub async fn compare_directories(
     show_hidden: bool,
 ) -> Result<CompareResult, String> {
     let (left_files, left_skipped) = scan_directory(&left, show_hidden)?;
-    let (right_files, right_skipped) = scan_directory(&right, show_hidden)?;
+    let (mut right_files, right_skipped) = scan_directory(&right, show_hidden)?;
+    pair_alias_names(&left, &left_files, &right, &mut right_files);
 
     let mut skipped: Vec<SkippedEntry> = left_skipped
         .into_iter()
@@ -295,7 +344,12 @@ pub async fn compare_directories(
             continue;
         }
 
-        if is_one_sided_directory(&item) {
+        // 종류가 엇갈린 항목의 하위 항목은 대상 쪽이 파일이라 복사할 수 없으므로 함께 뺀다.
+        let kind_mismatch = matches!(
+            (item.left_kind, item.right_kind),
+            (Some(left_kind), Some(right_kind)) if left_kind != right_kind
+        );
+        if kind_mismatch || is_one_sided_directory(&item) {
             collapsed_roots.push(item.rel_path.clone());
         }
 
