@@ -45,7 +45,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - 파일 작업 뒤 갱신은 [panelRefresh.ts](src/store/panelRefresh.ts)의 공통 함수를 사용합니다. 같은 폴더를 보는 반대 패널과 확장된 하위 폴더도 고려해야 합니다.
 - 이전에 읽은 Zustand 객체로 최신 상태를 덮어쓰지 않도록 주의합니다. 중간에 동기 action을 호출한 뒤 오래된 snapshot을 저장하는 패턴을 피합니다.
 - 패널 `files`에는 루트 항목만 있습니다. 확장된 하위 항목은 [fileEntryElement.ts](src/components/panel/fileEntryElement.ts)의 `data-entry-*` 정보와 [usePanelContextMenu.ts](src/components/panel/usePanelContextMenu.ts)의 처리 경로를 확인합니다.
-- [syncExecution.ts](src/features/syncExecution.ts)는 상대 경로를 유지해 대상 경로를 만들고, 폴더 전체 작업에 포함되는 자식 작업을 제외합니다. 파일·폴더가 엇갈린 항목(`isKindMismatch`)은 화면·일괄 방향 지정·실행에서 모두 제외합니다.
+- [syncExecution.ts](src/features/syncExecution.ts)는 상대 경로를 유지해 대상 경로를 만들고, 폴더 전체 작업에 포함되는 자식 작업을 제외합니다. 파일·폴더가 엇갈린 항목(`isKindMismatch`)은 화면·일괄 방향 지정·실행에서 모두 제외합니다. 비교에서 읽지 못한 경로(깨진 링크, 권한 없음)는 [sync_commands.rs](src-tauri/src/commands/sync_commands.rs)가 양쪽 결과에서 빼고 `skipped`로 알립니다. 그 항목을 품은 한쪽 전용 폴더는 통째 복사 대신 읽을 수 있는 하위 항목을 개별로 보여줍니다. 한쪽만 있는 것으로 보여 덮어쓰지 않게 하기 위해서입니다.
 
 ### 파일 내용 비교
 

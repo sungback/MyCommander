@@ -151,7 +151,7 @@ describe('useFileSystem', () => {
   // ─── compareDirectories ───────────────────────────────────────────────────
   describe('compareDirectories', () => {
     it('invokes compare_directories with show_hidden=false by default', async () => {
-      mockInvoke.mockResolvedValueOnce([
+      mockInvoke.mockResolvedValueOnce({ items: [
         {
           rel_path: 'docs/report.md',
           left_path: '/left/docs/report.md',
@@ -160,7 +160,7 @@ describe('useFileSystem', () => {
           right_kind: 'file',
           status: 'LeftNewer',
         },
-      ]);
+      ], skipped: [] });
 
       const result = await useFileSystem().compareDirectories('/left', '/right');
 
@@ -169,7 +169,8 @@ describe('useFileSystem', () => {
         right: '/right',
         show_hidden: false,
       });
-      expect(result).toEqual([
+      expect(result.skipped).toEqual([]);
+      expect(result.items).toEqual([
         {
           relPath: 'docs/report.md',
           leftPath: '/left/docs/report.md',
@@ -183,7 +184,7 @@ describe('useFileSystem', () => {
     });
 
     it('passes show_hidden=true when requested', async () => {
-      mockInvoke.mockResolvedValueOnce([]);
+      mockInvoke.mockResolvedValueOnce({ items: [], skipped: [] });
 
       await useFileSystem().compareDirectories('/left', '/right', true);
 
@@ -195,7 +196,7 @@ describe('useFileSystem', () => {
     });
 
     it('maps each backend sync status to the default direction', async () => {
-      mockInvoke.mockResolvedValueOnce(
+      mockInvoke.mockResolvedValueOnce({ skipped: [], items:
         ['LeftOnly', 'RightOnly', 'LeftNewer', 'RightNewer', 'Different', 'Same'].map(
           (status) => ({
             rel_path: `${status}.txt`,
@@ -206,11 +207,11 @@ describe('useFileSystem', () => {
             status,
           })
         )
-      );
+      });
 
       const result = await useFileSystem().compareDirectories('/left', '/right');
 
-      expect(result.map((item) => [item.status, item.direction])).toEqual([
+      expect(result.items.map((item) => [item.status, item.direction])).toEqual([
         ['LeftOnly', 'toRight'],
         ['RightOnly', 'toLeft'],
         ['LeftNewer', 'toRight'],

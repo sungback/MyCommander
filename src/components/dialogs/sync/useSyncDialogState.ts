@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getErrorMessage, useFileSystem } from "../../../hooks/useFileSystem";
 import type { PanelId, PanelState } from "../../../types/file";
-import type { SyncDirection, SyncItem } from "../../../types/sync";
+import type { SyncDirection, SyncItem, SyncSkippedEntry } from "../../../types/sync";
 import { buildSyncExecutionOperations } from "../../../features/syncExecution";
 import { confirmTransferSpace } from "../../../features/transferSpaceCheck";
 import { showTransientToast } from "../../../store/toastStore";
@@ -42,6 +42,7 @@ export const useSyncDialogState = ({
   const [leftPath, setLeftPath] = useState(getPanelAccessPath(leftPanel));
   const [rightPath, setRightPath] = useState(getPanelAccessPath(rightPanel));
   const [syncItems, setSyncItems] = useState<SyncItem[]>([]);
+  const [skippedEntries, setSkippedEntries] = useState<SyncSkippedEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [executing, setExecuting] = useState(false);
   const [executionProgress, setExecutionProgress] = useState({
@@ -57,6 +58,7 @@ export const useSyncDialogState = ({
       setStage("paths");
       setError(null);
       setSyncItems([]);
+      setSkippedEntries([]);
       setExecuting(false);
     }
   }, [
@@ -77,12 +79,13 @@ export const useSyncDialogState = ({
     setError(null);
 
     try {
-      const items = await fs.compareDirectories(
+      const { items, skipped } = await fs.compareDirectories(
         leftPath,
         rightPath,
         showHiddenFiles
       );
       setSyncItems(items);
+      setSkippedEntries(skipped);
       setStage("results");
     } catch (error) {
       console.error(error);
@@ -218,6 +221,7 @@ export const useSyncDialogState = ({
     rightPath,
     setRightPath,
     syncItems,
+    skippedEntries,
     error,
     executing,
     executionProgress,

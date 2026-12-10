@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { SyncDirection, SyncItem, SyncStatus } from "../../types/sync";
+import type { SyncCompareResult, SyncDirection, SyncSkippedEntry, SyncStatus } from "../../types/sync";
 
 export const syncCommands = {
   compareDirectories: async (
     leftPath: string,
     rightPath: string,
     showHidden: boolean = false
-  ): Promise<SyncItem[]> => {
+  ): Promise<SyncCompareResult> => {
     interface RawSyncItem {
       rel_path: string;
       left_path: string | null;
@@ -31,21 +31,30 @@ export const syncCommands = {
       }
     };
 
-    const raw = await invoke<RawSyncItem[]>("compare_directories", {
+    const raw = await invoke<{
+      items: RawSyncItem[];
+      skipped: { side: SyncSkippedEntry["side"]; rel_path: string }[];
+    }>("compare_directories", {
       left: leftPath,
       right: rightPath,
       show_hidden: showHidden,
     });
 
-    return raw.map((item) => ({
-      relPath: item.rel_path,
-      leftPath: item.left_path,
-      rightPath: item.right_path,
-      leftKind: item.left_kind,
-      rightKind: item.right_kind,
-      status: item.status,
-      direction: autoDirection(item.status),
-    }));
+    return {
+      items: raw.items.map((item) => ({
+        relPath: item.rel_path,
+        leftPath: item.left_path,
+        rightPath: item.right_path,
+        leftKind: item.left_kind,
+        rightKind: item.right_kind,
+        status: item.status,
+        direction: autoDirection(item.status),
+      })),
+      skipped: raw.skipped.map((entry) => ({
+        side: entry.side,
+        relPath: entry.rel_path,
+      })),
+    };
   },
 
   syncWatchedDirectories: async (paths: string[]): Promise<void> => {

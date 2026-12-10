@@ -29,6 +29,7 @@ export const SyncDialog: React.FC = () => {
     rightPath,
     setRightPath,
     syncItems,
+    skippedEntries,
     error,
     executing,
     executionProgress,
@@ -122,13 +123,30 @@ export const SyncDialog: React.FC = () => {
                   Found {syncItems.length} item(s) to compare
                 </div>
 
+                {skippedEntries.length > 0 && (
+                  <div className="rounded border border-yellow-400/50 px-3 py-2 text-xs" role="alert">
+                    <p className="text-yellow-400">
+                      Skipped {skippedEntries.length} unreadable item(s). They were not compared and will not be synchronized.
+                    </p>
+                    <ul className="mt-1 max-h-24 overflow-y-auto text-text-secondary">
+                      {skippedEntries.map((entry) => (
+                        <li key={`${entry.side}:${entry.relPath}`} className="break-all">
+                          {entry.side === "left" ? "Left" : "Right"}: {entry.relPath}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 {syncItems.length === 0 ? (
                   <div
                     className="rounded border border-border-color bg-bg-primary px-4 py-8 text-center"
                     role="status"
                   >
                     <p className="text-sm font-medium text-text-primary">
-                      No differences found.
+                      {skippedEntries.length > 0
+                        ? "No differences found in the items that could be read."
+                        : "No differences found."}
                     </p>
                     <p className="mt-1 text-xs text-text-secondary">
                       The selected folders have no actionable sync items.

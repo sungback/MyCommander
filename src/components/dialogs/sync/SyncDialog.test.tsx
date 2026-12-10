@@ -51,7 +51,11 @@ vi.mock("../../../store/panelStore", () => ({
 
 vi.mock("../../../hooks/useFileSystem", () => ({
   useFileSystem: () => ({
-    compareDirectories: mockCompareDirectories,
+    // 대부분의 테스트는 항목 배열만 지정하므로 건너뛴 항목이 없는 결과로 감싼다
+    compareDirectories: async (...args: unknown[]) => {
+      const value = await mockCompareDirectories(...args);
+      return Array.isArray(value) ? { items: value, skipped: [] } : value;
+    },
     copyFiles: mockCopyFiles,
     checkTransferSpace: mockCheckTransferSpace,
   }),
@@ -90,6 +94,21 @@ describe("SyncDialog", () => {
     await waitFor(() => {
       expect(mockCompareDirectories).toHaveBeenCalledWith("/left", "/right", false);
     });
+  });
+
+  it("lists skipped items and qualifies the empty result", async () => {
+    mockCompareDirectories.mockResolvedValue({
+      items: [],
+      skipped: [{ side: "right", relPath: "broken-link" }],
+    });
+
+    render(<SyncDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+
+    expect(await screen.findByText("Right: broken-link")).toBeInTheDocument();
+    expect(
+      screen.getByText("No differences found in the items that could be read.")
+    ).toBeInTheDocument();
   });
 
   it("separates an empty comparison from a failed comparison", async () => {

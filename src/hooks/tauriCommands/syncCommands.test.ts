@@ -20,7 +20,7 @@ const makeRawItem = (status: string) => ({
 describe("syncCommands", () => {
   describe("compareDirectories", () => {
     it("calls compare_directories with snake_case args", async () => {
-      mockInvoke.mockResolvedValue([]);
+      mockInvoke.mockResolvedValue({ items: [], skipped: [] });
       await syncCommands.compareDirectories("/left", "/right");
       expect(mockInvoke).toHaveBeenCalledWith("compare_directories", {
         left: "/left",
@@ -30,9 +30,9 @@ describe("syncCommands", () => {
     });
 
     it("maps raw snake_case fields to camelCase", async () => {
-      mockInvoke.mockResolvedValue([makeRawItem("Identical")]);
+      mockInvoke.mockResolvedValue({ items: [makeRawItem("Identical")], skipped: [] });
       const result = await syncCommands.compareDirectories("/left", "/right");
-      expect(result[0]).toMatchObject({
+      expect(result.items[0]).toMatchObject({
         relPath: "file.txt",
         leftPath: "/left/file.txt",
         rightPath: "/right/file.txt",
@@ -43,49 +43,49 @@ describe("syncCommands", () => {
     });
 
     it("LeftOnly → direction: toRight", async () => {
-      mockInvoke.mockResolvedValue([makeRawItem("LeftOnly")]);
+      mockInvoke.mockResolvedValue({ items: [makeRawItem("LeftOnly")], skipped: [] });
       const result = await syncCommands.compareDirectories("/left", "/right");
-      expect(result[0].direction).toBe("toRight");
+      expect(result.items[0].direction).toBe("toRight");
     });
 
     it("LeftNewer → direction: toRight", async () => {
-      mockInvoke.mockResolvedValue([makeRawItem("LeftNewer")]);
+      mockInvoke.mockResolvedValue({ items: [makeRawItem("LeftNewer")], skipped: [] });
       const result = await syncCommands.compareDirectories("/left", "/right");
-      expect(result[0].direction).toBe("toRight");
+      expect(result.items[0].direction).toBe("toRight");
     });
 
     it("RightOnly → direction: toLeft", async () => {
-      mockInvoke.mockResolvedValue([makeRawItem("RightOnly")]);
+      mockInvoke.mockResolvedValue({ items: [makeRawItem("RightOnly")], skipped: [] });
       const result = await syncCommands.compareDirectories("/left", "/right");
-      expect(result[0].direction).toBe("toLeft");
+      expect(result.items[0].direction).toBe("toLeft");
     });
 
     it("RightNewer → direction: toLeft", async () => {
-      mockInvoke.mockResolvedValue([makeRawItem("RightNewer")]);
+      mockInvoke.mockResolvedValue({ items: [makeRawItem("RightNewer")], skipped: [] });
       const result = await syncCommands.compareDirectories("/left", "/right");
-      expect(result[0].direction).toBe("toLeft");
+      expect(result.items[0].direction).toBe("toLeft");
     });
 
     it("Different → direction: skip", async () => {
-      mockInvoke.mockResolvedValue([makeRawItem("Different")]);
+      mockInvoke.mockResolvedValue({ items: [makeRawItem("Different")], skipped: [] });
       const result = await syncCommands.compareDirectories("/left", "/right");
-      expect(result[0].direction).toBe("skip");
+      expect(result.items[0].direction).toBe("skip");
     });
 
     it("Identical → direction: skip", async () => {
-      mockInvoke.mockResolvedValue([makeRawItem("Identical")]);
+      mockInvoke.mockResolvedValue({ items: [makeRawItem("Identical")], skipped: [] });
       const result = await syncCommands.compareDirectories("/left", "/right");
-      expect(result[0].direction).toBe("skip");
+      expect(result.items[0].direction).toBe("skip");
     });
 
     it("Unknown status → direction: skip", async () => {
-      mockInvoke.mockResolvedValue([makeRawItem("Unknown")]);
+      mockInvoke.mockResolvedValue({ items: [makeRawItem("Unknown")], skipped: [] });
       const result = await syncCommands.compareDirectories("/left", "/right");
-      expect(result[0].direction).toBe("skip");
+      expect(result.items[0].direction).toBe("skip");
     });
 
     it("passes show_hidden: true when arg is true", async () => {
-      mockInvoke.mockResolvedValue([]);
+      mockInvoke.mockResolvedValue({ items: [], skipped: [] });
       await syncCommands.compareDirectories("/left", "/right", true);
       expect(mockInvoke).toHaveBeenCalledWith("compare_directories", {
         left: "/left",

@@ -34,7 +34,8 @@ fn compare_directories_skips_shared_directory_metadata_noise() {
             right.to_string_lossy().to_string(),
             false,
         ))
-        .expect("compare directories");
+        .expect("compare directories")
+        .items;
 
     assert!(
         items.iter().all(|item| item.rel_path != "docs"),
@@ -120,7 +121,8 @@ fn compare_directories_hides_hidden_entries_and_descendants_by_default() {
             right.to_string_lossy().to_string(),
             false,
         ))
-        .expect("compare directories");
+        .expect("compare directories")
+        .items;
 
     let rel_paths = items
         .iter()
@@ -148,7 +150,8 @@ fn compare_directories_collapses_descendants_under_one_sided_directory() {
             right.to_string_lossy().to_string(),
             false,
         ))
-        .expect("compare directories");
+        .expect("compare directories")
+        .items;
 
     let rel_paths = items
         .iter()
@@ -173,7 +176,8 @@ fn compare_directories_reports_left_only_file() {
             right.to_string_lossy().to_string(),
             false,
         ))
-        .expect("compare");
+        .expect("compare")
+        .items;
 
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].rel_path, "only_left.txt");
@@ -196,7 +200,8 @@ fn compare_directories_reports_right_only_file() {
             right.to_string_lossy().to_string(),
             false,
         ))
-        .expect("compare");
+        .expect("compare")
+        .items;
 
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].rel_path, "only_right.txt");
@@ -222,7 +227,8 @@ fn compare_directories_reports_left_newer() {
             right.to_string_lossy().to_string(),
             false,
         ))
-        .expect("compare");
+        .expect("compare")
+        .items;
 
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].rel_path, "shared.txt");
@@ -259,7 +265,8 @@ fn compare_directories_reports_different_when_modified_time_matches_but_size_dif
             right.to_string_lossy().to_string(),
             false,
         ))
-        .expect("compare");
+        .expect("compare")
+        .items;
 
     assert_eq!(items.len(), 2);
     assert!(items
@@ -288,12 +295,90 @@ fn compare_directories_reports_file_and_folder_with_same_path_as_different() {
             right.to_string_lossy().to_string(),
             false,
         ))
-        .expect("compare");
+        .expect("compare")
+        .items;
 
     assert_eq!(items.len(), 2);
     assert!(items
         .iter()
         .all(|item| item.status == SyncStatus::Different));
+
+    fs::remove_dir_all(left).expect("cleanup");
+    fs::remove_dir_all(right).expect("cleanup");
+}
+
+fn compare(left: &std::path::Path, right: &std::path::Path) -> Result<CompareResult, String> {
+    tokio::runtime::Runtime::new()
+        .expect("runtime")
+        .block_on(compare_directories(
+            left.to_string_lossy().to_string(),
+            right.to_string_lossy().to_string(),
+            false,
+        ))
+}
+
+#[cfg(unix)]
+#[test]
+fn compare_directories_skips_broken_symlink_and_its_counterpart() {
+    let left = unique_temp_dir("broken_link_l");
+    let right = unique_temp_dir("broken_link_r");
+    fs::write(left.join("ok.txt"), "ok").expect("write");
+    fs::write(left.join("data"), "left").expect("write");
+    std::os::unix::fs::symlink(left.join("missing"), right.join("data")).expect("symlink");
+    std::os::unix::fs::symlink(left.join("missing"), left.join(".hidden_link")).expect("symlink");
+
+    let result = compare(&left, &right).expect("compare");
+
+    let items: Vec<&str> = result.items.iter().map(|i| i.rel_path.as_str()).collect();
+    assert_eq!(items, vec!["ok.txt"]);
+    assert_eq!(result.skipped.len(), 1);
+    assert_eq!(result.skipped[0].side, SyncSide::Right);
+    assert_eq!(result.skipped[0].rel_path, "data");
+
+    fs::remove_dir_all(left).expect("cleanup");
+    fs::remove_dir_all(right).expect("cleanup");
+}
+
+#[cfg(unix)]
+#[test]
+fn compare_directories_skips_unreadable_folder_on_both_sides() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let left = unique_temp_dir("locked_l");
+    let right = unique_temp_dir("locked_r");
+    fs::create_dir_all(left.join("locked")).expect("create");
+    fs::create_dir_all(right.join("locked")).expect("create");
+    fs::write(left.join("locked/a.txt"), "a").expect("write");
+    fs::set_permissions(right.join("locked"), fs::Permissions::from_mode(0o000)).expect("lock");
+
+    let result = compare(&left, &right);
+    fs::set_permissions(right.join("locked"), fs::Permissions::from_mode(0o755)).expect("unlock");
+    let result = result.expect("compare");
+
+    assert!(result.items.is_empty());
+    assert_eq!(result.skipped.len(), 1);
+    assert_eq!(result.skipped[0].rel_path, "locked");
+
+    fs::remove_dir_all(left).expect("cleanup");
+    fs::remove_dir_all(right).expect("cleanup");
+}
+
+#[cfg(unix)]
+#[test]
+fn compare_directories_drops_one_sided_folder_holding_a_skipped_item() {
+    let left = unique_temp_dir("nested_skip_l");
+    let right = unique_temp_dir("nested_skip_r");
+    fs::create_dir_all(left.join("docs")).expect("create");
+    fs::write(left.join("docs/ok.txt"), "ok").expect("write");
+    std::os::unix::fs::symlink(left.join("missing"), left.join("docs/bad")).expect("symlink");
+
+    let result = compare(&left, &right).expect("compare");
+
+    // 폴더 통째 복사는 빼되, 읽을 수 있는 하위 파일은 개별로 남긴다.
+    let items: Vec<&str> = result.items.iter().map(|i| i.rel_path.as_str()).collect();
+    assert_eq!(items, vec!["docs/ok.txt"]);
+    assert_eq!(result.skipped.len(), 1);
+    assert_eq!(result.skipped[0].rel_path, "docs/bad");
 
     fs::remove_dir_all(left).expect("cleanup");
     fs::remove_dir_all(right).expect("cleanup");

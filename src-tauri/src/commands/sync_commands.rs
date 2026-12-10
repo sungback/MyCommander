@@ -23,6 +23,26 @@ pub enum SyncEntryKind {
     Directory,
 }
 
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum SyncSide {
+    Left,
+    Right,
+}
+
+/// 읽지 못해 비교에서 뺀 항목
+#[derive(Serialize)]
+pub struct SkippedEntry {
+    side: SyncSide,
+    rel_path: String,
+}
+
+#[derive(Serialize)]
+pub struct CompareResult {
+    items: Vec<SyncItem>,
+    skipped: Vec<SkippedEntry>,
+}
+
 #[derive(Serialize)]
 pub struct SyncItem {
     rel_path: String,
@@ -71,8 +91,21 @@ fn get_last_modified_millis(path: &str) -> Option<u64> {
         .map(|d| d.as_millis() as u64)
 }
 
-fn scan_directory(dir_path: &str, show_hidden: bool) -> Result<HashMap<String, FileInfo>, String> {
+fn relative_to(base: &Path, path: &Path) -> String {
+    path.strip_prefix(base)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .to_string()
+}
+
+/// 폴더를 훑어 (읽은 항목, 읽지 못한 항목의 상대 경로)를 돌려준다.
+/// 비교할 폴더 자체를 읽지 못하면 오류다.
+fn scan_directory(
+    dir_path: &str,
+    show_hidden: bool,
+) -> Result<(HashMap<String, FileInfo>, Vec<String>), String> {
     let mut files = HashMap::new();
+    let mut skipped = Vec::new();
     let base_path = Path::new(dir_path);
 
     if !base_path.is_dir() {
@@ -84,7 +117,13 @@ fn scan_directory(dir_path: &str, show_hidden: bool) -> Result<HashMap<String, F
     while let Some(entry) = entries.next() {
         let entry = match entry {
             Ok(entry) => entry,
-            Err(_) => continue,
+            Err(error) => match error.path() {
+                Some(path) if error.depth() > 0 => {
+                    skipped.push(relative_to(base_path, path));
+                    continue;
+                }
+                _ => return Err(error.to_string()),
+            },
         };
         let path = entry.path();
         let abs_path_str = path.to_string_lossy().to_string();
@@ -94,11 +133,27 @@ fn scan_directory(dir_path: &str, show_hidden: bool) -> Result<HashMap<String, F
             continue;
         }
 
-        let metadata = fs::metadata(&abs_path_str).map_err(|e| e.to_string())?;
         let file_name = path
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_default();
+
+        // 깨진 링크 등은 대상 정보를 읽을 수 없다. 전체를 중단하지 않고 그 항목만 뺀다.
+        let metadata = match fs::metadata(&abs_path_str) {
+            Ok(metadata) => metadata,
+            Err(_) => {
+                let hidden = fs::symlink_metadata(&abs_path_str)
+                    .map(|link| is_hidden_entry(&file_name, &link))
+                    .unwrap_or_else(|_| file_name.starts_with('.'));
+                if show_hidden || !hidden {
+                    skipped.push(relative_to(base_path, path));
+                }
+                if entry.file_type().is_dir() {
+                    entries.skip_current_dir();
+                }
+                continue;
+            }
+        };
 
         if !show_hidden && is_hidden_entry(&file_name, &metadata) {
             if entry.file_type().is_dir() {
@@ -108,10 +163,7 @@ fn scan_directory(dir_path: &str, show_hidden: bool) -> Result<HashMap<String, F
         }
 
         // Calculate relative path
-        let rel_path = path
-            .strip_prefix(base_path)
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|_| abs_path_str.clone());
+        let rel_path = relative_to(base_path, path);
 
         let last_modified = get_last_modified_millis(&abs_path_str);
         let size = metadata.len();
@@ -132,7 +184,7 @@ fn scan_directory(dir_path: &str, show_hidden: bool) -> Result<HashMap<String, F
         );
     }
 
-    Ok(files)
+    Ok((files, skipped))
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -140,9 +192,22 @@ pub async fn compare_directories(
     left: String,
     right: String,
     show_hidden: bool,
-) -> Result<Vec<SyncItem>, String> {
-    let left_files = scan_directory(&left, show_hidden)?;
-    let right_files = scan_directory(&right, show_hidden)?;
+) -> Result<CompareResult, String> {
+    let (left_files, left_skipped) = scan_directory(&left, show_hidden)?;
+    let (right_files, right_skipped) = scan_directory(&right, show_hidden)?;
+
+    let mut skipped: Vec<SkippedEntry> = left_skipped
+        .into_iter()
+        .map(|rel_path| SkippedEntry {
+            side: SyncSide::Left,
+            rel_path,
+        })
+        .chain(right_skipped.into_iter().map(|rel_path| SkippedEntry {
+            side: SyncSide::Right,
+            rel_path,
+        }))
+        .collect();
+    skipped.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
 
     let mut result = Vec::new();
     let mut processed = std::collections::HashSet::new();
@@ -213,6 +278,16 @@ pub async fn compare_directories(
     let mut collapsed_roots: Vec<String> = Vec::new();
 
     for item in result {
+        // 한쪽을 읽지 못한 경로는 반대쪽만 있는 것처럼 보여 덮어쓸 수 있으므로 양쪽 모두에서 뺀다.
+        if skipped.iter().any(|entry| {
+            normalize_relative_path(&entry.rel_path) == normalize_relative_path(&item.rel_path)
+                || is_descendant_relative_path(&entry.rel_path, &item.rel_path)
+                // 읽지 못한 항목을 품은 폴더는 통째 복사가 실패하므로 빼고, 하위 항목을 개별로 남긴다.
+                || is_descendant_relative_path(&item.rel_path, &entry.rel_path)
+        }) {
+            continue;
+        }
+
         if collapsed_roots
             .iter()
             .any(|ancestor| is_descendant_relative_path(ancestor, &item.rel_path))
@@ -227,7 +302,10 @@ pub async fn compare_directories(
         filtered.push(item);
     }
 
-    Ok(filtered)
+    Ok(CompareResult {
+        items: filtered,
+        skipped,
+    })
 }
 
 #[cfg(test)]
