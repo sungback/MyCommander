@@ -277,10 +277,17 @@ async fn apply_macos_update(asset_url: &str) -> Result<(), String> {
             let _ = tokio::fs::remove_dir_all(&backup_path).await;
             let _ = tokio::fs::remove_dir_all(&temp_base).await;
         } else {
-            // Rollback on failure
-            let _ = tokio::fs::rename(&backup_path, &current_bundle).await;
+            // 일부만 복사된 번들이 있으면 rename이 실패하므로 먼저 지우고 되돌린다.
+            let _ = tokio::fs::remove_dir_all(&current_bundle).await;
+            let restored = tokio::fs::rename(&backup_path, &current_bundle).await;
             let _ = tokio::fs::remove_dir_all(&temp_base).await;
-            return Err("새 앱 번들 설치에 실패하여 이전 상태로 복구했습니다.".to_string());
+            return Err(match restored {
+                Ok(()) => "새 앱 번들 설치에 실패하여 이전 상태로 복구했습니다.".to_string(),
+                Err(error) => format!(
+                    "새 앱 번들 설치에 실패했고 복구하지 못했습니다. 이전 앱은 {}에 있습니다: {error}",
+                    backup_path.display()
+                ),
+            });
         }
     } else {
         // Fallback: request administrator privileges via osascript
@@ -328,7 +335,10 @@ fn build_admin_swap_script(
         format!("'{}'", shell_escape_single_quotes(&path.to_string_lossy()))
     };
     let (current, backup, new_app) = (quote(current), quote(backup), quote(new_app));
-    let command = format!("mv {current} {backup} && ditto {new_app} {current} && rm -rf {backup}");
+    // ditto가 실패하면 일부만 복사된 번들을 지우고 이전 앱을 되돌린다.
+    let command = format!(
+        "mv {current} {backup} && {{ ditto {new_app} {current} || {{ rm -rf {current}; mv {backup} {current}; exit 1; }}; }} && rm -rf {backup}"
+    );
 
     format!(
         "do shell script \"{}\" with administrator privileges",
@@ -554,9 +564,17 @@ async fn apply_linux_update(asset_url: &str) -> Result<(), String> {
             return Err("AppImage 실행 권한 설정에 실패했습니다.".to_string());
         }
 
-        tokio::fs::rename(&new_appimage, &appimage)
-            .await
-            .map_err(|e| format!("AppImage 파일 교체 실패: {e}"))?;
+        // /tmp가 다른 파일시스템이면 rename이 실패하므로 같은 폴더에 먼저 복사한다.
+        let staged = appimage.with_extension("AppImage.new");
+        let replaced = match tokio::fs::copy(&new_appimage, &staged).await {
+            Ok(_) => tokio::fs::rename(&staged, &appimage).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = replaced {
+            let _ = tokio::fs::remove_file(&staged).await;
+            let _ = tokio::fs::remove_dir_all(&temp_base).await;
+            return Err(format!("AppImage 파일 교체 실패: {error}"));
+        }
 
         let _ = tokio::fs::remove_dir_all(&temp_base).await;
 
