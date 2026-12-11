@@ -5,11 +5,51 @@ use super::execution::{
     build_retry_submission, emit_job_update, public_records, schedule_next_job,
 };
 use super::persistence::{hydrate_job_engine_state, now_ms, persist_job_engine_state};
-use super::state::{keep_active_jobs_only, InternalJobRecord};
+use super::state::{keep_active_jobs_only, InternalJobRecord, JobEngineInner};
 use super::{JobEngineState, JobKind, JobProgress, JobRecord, JobStatus, JobSubmission};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
+
+// 저장에 실패하면 큐와 기록에서 다시 빼서, 실패로 알린 작업이 나중에 실행되지 않게 한다.
+pub(super) fn enqueue_job(
+    inner: &mut JobEngineInner,
+    job: JobSubmission,
+    persist: impl FnOnce(&JobEngineInner) -> Result<(), String>,
+) -> Result<JobRecord, String> {
+    inner.next_id += 1;
+    let now = now_ms();
+    let id = format!("job-{}", inner.next_id);
+    let record = JobRecord {
+        id: id.clone(),
+        kind: job.kind(),
+        status: JobStatus::Queued,
+        created_at: now,
+        updated_at: now,
+        progress: JobProgress::default(),
+        error: None,
+        result: None,
+    };
+    inner.queue.push_back(id.clone());
+    inner.jobs.insert(
+        id.clone(),
+        InternalJobRecord {
+            record: record.clone(),
+            submission: job,
+        },
+    );
+    inner
+        .cancel_flags
+        .insert(id.clone(), Arc::new(AtomicBool::new(false)));
+
+    if let Err(error) = persist(inner) {
+        inner.queue.retain(|queued_id| queued_id != &id);
+        inner.jobs.remove(&id);
+        inner.cancel_flags.remove(&id);
+        return Err(error);
+    }
+    Ok(record)
+}
 
 /// 작업을 큐에 넣고 저장한 뒤 실행을 예약한다. id 발급·큐 등록·저장은 락 안에서, 이벤트 발행과 스케줄링은 락을 푼 뒤에 한다.
 #[tauri::command(rename_all = "snake_case")]
@@ -25,32 +65,9 @@ pub fn submit_job(
             .map_err(|_| "Failed to lock job engine state".to_string())?;
         // 첫 호출 때 디스크에 저장된 이전 작업 이력을 불러온다(이미 불러왔으면 아무것도 하지 않는다).
         hydrate_job_engine_state(&app, &mut inner)?;
-        inner.next_id += 1;
-        let now = now_ms();
-        let id = format!("job-{}", inner.next_id);
-        let record = JobRecord {
-            id: id.clone(),
-            kind: job.kind(),
-            status: JobStatus::Queued,
-            created_at: now,
-            updated_at: now,
-            progress: JobProgress::default(),
-            error: None,
-            result: None,
-        };
-        inner.queue.push_back(id.clone());
-        inner.jobs.insert(
-            id.clone(),
-            InternalJobRecord {
-                record: record.clone(),
-                submission: job,
-            },
-        );
-        inner
-            .cancel_flags
-            .insert(id, Arc::new(AtomicBool::new(false)));
-        persist_job_engine_state(&app, &inner)?;
-        record
+        enqueue_job(&mut inner, job, |inner| {
+            persist_job_engine_state(&app, inner)
+        })?
     };
 
     emit_job_update(&app, &record);

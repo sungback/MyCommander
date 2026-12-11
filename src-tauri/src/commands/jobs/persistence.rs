@@ -1,7 +1,7 @@
 //! 작업 큐 상태를 앱 데이터 폴더의 job-queue.json에 저장하고 복원한다.
 
 use super::state::{JobEngineInner, PersistedJobEngineState};
-use super::JobStatus;
+use super::{JobProgress, JobStatus};
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -25,7 +25,7 @@ pub(crate) fn snapshot_persisted_state(inner: &JobEngineInner) -> PersistedJobEn
     }
 }
 
-/// 저장된 스냅샷에서 엔진 상태를 만든다. 실행 중이던 작업은 이어서 실행할 수 없어 실패로 표시하고, 대기 중이던 작업은 큐에 다시 넣는다.
+/// 저장된 스냅샷에서 엔진 상태를 만든다. 실행 중이던 작업은 이어서 실행할 수 없어 실패로 표시하고, 대기 중이던 작업도 오래된 삭제 등이 뒤늦게 자동 실행되지 않도록 실패로 표시한다(재시도는 사용자가 직접 한다).
 pub(crate) fn restore_job_engine_state(snapshot: PersistedJobEngineState) -> JobEngineInner {
     let mut inner = JobEngineInner {
         next_id: snapshot.next_id,
@@ -44,7 +44,11 @@ pub(crate) fn restore_job_engine_state(snapshot: PersistedJobEngineState) -> Job
         }
 
         if job.record.status == JobStatus::Queued {
-            inner.queue.push_back(job.record.id.clone());
+            job.record.status = JobStatus::Failed;
+            job.record.error = Some("Not started before app restart.".to_string());
+            job.record.updated_at = now_ms();
+            // 시작한 적이 없으므로 재시도가 모든 항목을 포함하도록 진행 수를 비운다.
+            job.record.progress = JobProgress::default();
         }
 
         inner

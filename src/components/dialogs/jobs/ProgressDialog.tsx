@@ -101,6 +101,11 @@ export const ProgressDialog: React.FC = () => {
     setProgress(null);
   }, [activeJob?.id]);
 
+  // 큐의 복사·이동·삭제는 job-updated로만 진행률이 온다. 압축은 작업 기록에 총량이 없어 fs-progress를 쓴다.
+  const shownProgress =
+    activeJob && activeJob.progress.total > 0
+      ? { ...activeJob.progress, operation: activeJob.kind }
+      : progress;
   const isOpen = openDialog === "progress";
   const latestFailedJob =
     dialogFailedJobs.length > 0
@@ -109,12 +114,12 @@ export const ProgressDialog: React.FC = () => {
   // 실행 중에는 바깥 클릭·Esc로 닫지 못한다. 중단하려면 취소 버튼을 써야 한다.
   const canDismiss = !activeJob;
   const latestOperation =
-    progress?.operation ??
+    shownProgress?.operation ??
     activeJob?.kind ??
     latestFailedJob?.kind ??
     null;
-  const percent = progress && progress.total > 0
-    ? Math.round((progress.current / progress.total) * 100)
+  const percent = shownProgress && shownProgress.total > 0
+    ? Math.round((shownProgress.current / shownProgress.total) * 100)
     : 0;
   const operationLabel =
     latestOperation === "move"
@@ -124,10 +129,10 @@ export const ProgressDialog: React.FC = () => {
         : latestOperation === "zip"
           ? "Compressing"
           : "Copying";
-  const progressText = progress
-    ? progress.unit === "bytes"
-      ? `${formatSize(progress.current)} / ${formatSize(progress.total)}`
-      : `${progress.current} / ${progress.total}`
+  const progressText = shownProgress
+    ? shownProgress.unit === "bytes"
+      ? `${formatSize(shownProgress.current)} / ${formatSize(shownProgress.total)}`
+      : `${shownProgress.current} / ${shownProgress.total}`
     : "";
 
   return (
@@ -164,8 +169,8 @@ export const ProgressDialog: React.FC = () => {
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs text-text-secondary">
               <span className="truncate max-w-[340px]">
-                {progress ? (
-                  <span className="text-text-primary font-mono">{progress.currentFile}</span>
+                {shownProgress ? (
+                  <span className="text-text-primary font-mono">{shownProgress.currentFile}</span>
                 ) : (
                   activeJob?.progress.currentFile || "Preparing..."
                 )}

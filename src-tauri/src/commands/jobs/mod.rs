@@ -21,7 +21,7 @@ pub enum JobKind {
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-/// Queued -> Running -> Completed/Failed/Cancelled 순으로 진행한다. 재시작 시 Running은 Failed로 복원된다(persistence 참고).
+/// Queued -> Running -> Completed/Failed/Cancelled 순으로 진행한다. 재시작 시 Running과 Queued는 Failed로 복원된다(persistence 참고).
 pub enum JobStatus {
     Queued,
     Running,

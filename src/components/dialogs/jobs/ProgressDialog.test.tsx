@@ -85,6 +85,35 @@ describe("ProgressDialog", () => {
     expect(screen.getByText("Failed: 0")).toBeInTheDocument();
   });
 
+  it("shows queued job progress from job updates without fs-progress", async () => {
+    useDialogStore.getState().setOpenDialog("progress");
+    const job = {
+      id: "job-1",
+      kind: "copy" as const,
+      status: "running" as const,
+      createdAt: 1,
+      updatedAt: 1,
+      progress: { current: 0, total: 0, currentFile: "Preparing...", unit: "items" as const },
+      error: null,
+      result: null,
+    };
+    useJobStore.getState().hydrateJobs([job]);
+
+    render(<ProgressDialog />);
+
+    act(() => {
+      useJobStore.getState().upsertJob({
+        ...job,
+        updatedAt: 2,
+        progress: { current: 2, total: 4, currentFile: "notes.txt", unit: "items" },
+      });
+    });
+
+    expect(screen.getByText("notes.txt")).toBeInTheDocument();
+    expect(screen.getByText("2 / 4")).toBeInTheDocument();
+    expect(screen.getByText("50%")).toBeInTheDocument();
+  });
+
   it("cancels the active job via cancelJob", async () => {
     mockCancelJob.mockResolvedValue({
       id: "job-1",

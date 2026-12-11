@@ -6,6 +6,7 @@ import { useFileOperationUndoStore } from "../store/fileOperationUndoStore";
 import { useJobStore } from "../store/jobStore";
 import type { JobRecord } from "../types/job";
 import { useDialogStore } from "../store/dialogStore";
+import { showTransientToast } from "../store/toastStore";
 import {
   refreshPanelsForDirectories,
   refreshPanelsForEntryPaths,
@@ -37,6 +38,19 @@ export const useJobQueue = () => {
               job.status === "queued" ||
               job.status === "running"
           );
+
+          // 재시작 전에 시작하지 못한 작업은 이번 복원에서 실패 처리됐으므로 한 번 알린다.
+          const hasUnstartedJob = jobs.some(
+            (job) =>
+              job.error === "Not started before app restart." &&
+              Date.now() - job.updatedAt < 60_000
+          );
+          if (hasUnstartedJob) {
+            showTransientToast(
+              "재시작 전에 대기 중이던 작업은 실행되지 않았습니다. 작업 센터에서 다시 시도하세요.",
+              { tone: "warning" }
+            );
+          }
 
           if (shouldOpenProgress && useDialogStore.getState().openDialog === null) {
             useDialogStore.getState().setOpenDialog("progress");

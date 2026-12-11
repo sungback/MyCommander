@@ -15,6 +15,16 @@ mod execution_runner;
 
 pub(crate) use execution_retry::build_retry_submission;
 
+/// fs 작업(복사·이동·삭제)이 취소됐을 때 돌려주는 오류 문구.
+pub(crate) const OPERATION_CANCELLED: &str = "Operation cancelled.";
+// 압축 취소 문구는 뒤에 zip의 stdout/stderr가 붙을 수 있어 접두어로 비교한다.
+const ARCHIVE_CANCELLED_PREFIX: &str = "Archive creation was canceled.";
+
+// 오류에 담긴 경로에 "cancel"이 있어도 취소로 보지 않도록 정해진 문구만 인정한다.
+pub(crate) fn is_cancellation_error(error: &str) -> bool {
+    error == OPERATION_CANCELLED || error.starts_with(ARCHIVE_CANCELLED_PREFIX)
+}
+
 /// 프런트엔드(useJobQueue)가 듣는 "job-updated" 이벤트를 보낸다.
 pub(crate) fn emit_job_update(app: &AppHandle, record: &JobRecord) {
     let _ = app.emit("job-updated", record);
@@ -146,8 +156,8 @@ pub(crate) fn schedule_next_job(app: AppHandle, inner: Arc<Mutex<JobEngineInner>
                         job.record.error = None;
                     }
                     Err(error) => {
-                        // 취소는 별도 상태 없이, fs 모듈이 돌려주는 "Operation cancelled." 같은 오류 문구에 "cancel"이 있는지로 판별한다.
-                        let is_cancelled = error.to_lowercase().contains("cancel");
+                        // 취소는 별도 상태 없이, fs 모듈이 돌려주는 "Operation cancelled." 같은 정해진 오류 문구로 판별한다.
+                        let is_cancelled = is_cancellation_error(&error);
                         job.record.status = if is_cancelled {
                             JobStatus::Cancelled
                         } else {

@@ -1,3 +1,4 @@
+use super::super::super::fs::operations::delete::collect_delete_progress_targets;
 use super::super::state::InternalJobRecord;
 use super::super::JobSubmission;
 
@@ -47,7 +48,12 @@ pub(crate) fn build_retry_submission(job: &InternalJobRecord) -> Result<JobSubmi
             permanent,
             confirmed_path_count,
         } => {
-            let remaining = remaining_items_after_progress(paths, completed_items)?;
+            // 진행 수는 실행기가 중첩 경로를 합치고 정렬한 목록 기준이므로 같은 함수를 거친 뒤 건너뛴다.
+            let ordered = collect_delete_progress_targets(paths.clone())
+                .into_iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect::<Vec<String>>();
+            let remaining = remaining_items_after_progress(&ordered, completed_items)?;
             let count = remaining.len();
             Ok(JobSubmission::Delete {
                 paths: remaining,
