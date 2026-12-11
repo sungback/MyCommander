@@ -25,6 +25,7 @@ import {
   isChecksumFileName,
   summarizeVerifyEntries,
 } from "../../utils/checksumFormat";
+import { getCursorEntry } from "../../store/cursorEntry";
 
 const STATUS_LABEL: Record<ChecksumVerifyEntry["status"], string> = {
   ok: "일치",
@@ -47,13 +48,15 @@ const nextJobId = () => `checksum-${Date.now()}-${jobCounter++}`;
 // 선택 항목(없으면 커서 항목)의 경로. 폴더와 ..은 제외한다.
 const getTargetPaths = (panel: PanelState): string[] => {
   const selected = Array.from(panel.selectedItems);
+  const cursorEntry = getCursorEntry(panel);
   const candidates =
     selected.length > 0
       ? selected
-      : panel.files[panel.cursorIndex] && panel.files[panel.cursorIndex].name !== ".."
-        ? [panel.files[panel.cursorIndex].path]
+      : cursorEntry && cursorEntry.name !== ".."
+        ? [cursorEntry.path]
         : [];
   const kindByPath = new Map(panel.files.map((file) => [file.path, file.kind]));
+  if (cursorEntry) kindByPath.set(cursorEntry.path, cursorEntry.kind);
   return candidates.filter((path) => kindByPath.get(path) !== "directory");
 };
 

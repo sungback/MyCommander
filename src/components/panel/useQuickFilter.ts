@@ -57,14 +57,10 @@ export const useQuickFilter = ({
     }
   }, [filteredFiles, panelId, isQuickFilterActive, selectedItems, setSelection]);
 
+  // 행 수 초과 보정은 펼친 하위 항목까지 아는 파일 목록(useFileListVirtualizer)이 한다.
   useEffect(() => {
     if (filteredFiles.length === 0 && cursorIndex !== 0) {
       setCursor(panelId, 0);
-      return;
-    }
-
-    if (cursorIndex >= filteredFiles.length) {
-      setCursor(panelId, Math.max(0, filteredFiles.length - 1));
     }
   }, [filteredFiles.length, panelId, cursorIndex, setCursor]);
 

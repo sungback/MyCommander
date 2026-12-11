@@ -45,6 +45,11 @@ export interface AppState {
     mode?: "select" | "unselect"
   ) => number;
   setCursor: (panel: PanelId, index: number) => void;
+  setCursorEntry: (
+    panel: PanelId,
+    entry: FileEntry | null,
+    index?: number
+  ) => void;
   refreshPanel: (panel: PanelId) => void;
   bumpExpandedChildrenVersion: (panel: PanelId) => void;
   setSort: (panel: PanelId, field: SortField) => void;

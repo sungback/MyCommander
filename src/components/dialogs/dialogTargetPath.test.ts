@@ -238,3 +238,20 @@ describe("resolveTargetPath", () => {
     ).toBe("/active/subdir");
   });
 });
+
+describe("getSelectedPaths — 중첩 선택", () => {
+  it.each(["copy", "move"] as const)("%s 대상에서는 선택한 폴더의 하위 항목을 뺀다", (openDialog) => {
+    const activePanel = makePanel("/home");
+    activePanel.selectedItems = new Set(["/home/dir", "/home/dir/a.txt", "/home/b.txt"]);
+
+    expect(
+      getSelectedPaths({
+        openDialog,
+        dragCopyRequest: null,
+        isPasteMode: false,
+        clipboard: null,
+        activePanel,
+      })
+    ).toEqual(["/home/dir", "/home/b.txt"]);
+  });
+});

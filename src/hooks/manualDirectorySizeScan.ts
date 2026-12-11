@@ -212,7 +212,7 @@ export const scanDirectorySizeWithProgress = async ({
         panelId,
         path,
         result.size,
-        undefined,
+        result.startedAtMs,
         isLimited ? "limited" : "exact"
       );
     }

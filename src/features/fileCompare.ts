@@ -1,5 +1,6 @@
 import type { ChecksumFileResult } from "../hooks/tauriCommands/checksumCommands";
 import type { FileEntry, PanelId, PanelState } from "../types/file";
+import { getCursorEntry } from "../store/cursorEntry";
 
 // 텍스트로 읽어 줄 단위로 비교할 수 있는 최대 크기(Rust read_file_content의 상한과 같다).
 export const MAX_COMPARE_TEXT_BYTES = 5 * 1024 * 1024;
@@ -302,7 +303,7 @@ const toTargets = (left: FileEntry, right: FileEntry): FileCompareTargets => ({
 });
 
 const getCursorFile = (panel: PanelState): FileEntry | null => {
-  const entry = panel.files[panel.cursorIndex];
+  const entry = getCursorEntry(panel);
   return entry && entry.name !== ".." && entry.kind === "file" ? entry : null;
 };
 

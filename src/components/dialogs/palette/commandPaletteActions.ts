@@ -1,4 +1,5 @@
 // 명령 팔레트가 쓰는 타입과, 명령 대상(선택/커서 항목)을 정하는 도우미. 항목 생성·검색 함수도 여기서 다시 내보낸다.
+import { getCursorEntry } from "../../../store/cursorEntry";
 import type { SelectionCommandId } from "../../../features/selectionCommands";
 import type { FileEntry, PanelId, PanelState } from "../../../types/file";
 
@@ -72,7 +73,7 @@ export const getSelectedCommandPaths = (panel: PanelState): string[] => {
     return selectedPaths;
   }
 
-  const cursorEntry = panel.files[panel.cursorIndex];
+  const cursorEntry = getCursorEntry(panel);
   if (!cursorEntry || cursorEntry.name === "..") {
     return [];
   }
@@ -102,7 +103,7 @@ export const getPrimaryCommandTarget = (
     return { entry: selectedEntry, panelId, path: selectedEntry.path };
   }
 
-  const cursorEntry = panel.files[panel.cursorIndex];
+  const cursorEntry = getCursorEntry(panel);
   if (!cursorEntry || cursorEntry.name === "..") {
     return null;
   }

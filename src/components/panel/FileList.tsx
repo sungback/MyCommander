@@ -11,6 +11,7 @@ import { clsx } from "clsx";
 import { useFileListDrag } from "./drag/useFileListDrag";
 import { getVisibleRows } from "./fileListRows";
 import { FileListVirtualRows } from "./FileListVirtualRows";
+import { useCursorEntrySync } from "./useCursorEntrySync";
 import { useExpandedDirectories } from "./useExpandedDirectories";
 import { useFileListKeyboard } from "./useFileListKeyboard";
 import { useFileListSelection } from "./selection/useFileListSelection";
@@ -197,6 +198,14 @@ export const FileList: React.FC<FileListProps> = ({
     isActivePanel,
     rowCount: visibleRows.length,
     setCursorIndex,
+  });
+
+  // 가상 스크롤의 번호 보정보다 뒤에 실행되어야 커서 항목 기준 번호가 남는다.
+  useCursorEntrySync({
+    panelId,
+    listKey: `${activeTab?.id ?? ""}:${currentPath}`,
+    visibleRows,
+    cursorIndex,
   });
 
   // ─── Render ───────────────────────────────────────────────────────────────

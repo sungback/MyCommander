@@ -46,6 +46,8 @@ export interface PanelViewState {
   files: FileEntry[];
   selectedItems: Set<string>; // Set of paths
   cursorIndex: number; // For keyboard navigation
+  // 커서가 가리키는 보이는 행의 항목. undefined면 아직 모르고 null이면 대상이 없다.
+  cursorEntry?: FileEntry | null;
   sortField: SortField;
   sortDirection: SortDirection;
   lastUpdated: number;

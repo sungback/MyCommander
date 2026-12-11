@@ -274,7 +274,7 @@ export const ContextMenu: React.FC = () => {
               showTransientToast("클립보드를 사용할 수 없습니다.", { tone: "error" });
               break;
             case "create-zip":
-              if (message.toLowerCase().includes("canceled")) {
+              if (message.startsWith("Archive creation was canceled.")) {
                 showTransientToast("압축을 취소했습니다.", { tone: "warning" });
                 break;
               }

@@ -12,6 +12,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - **새 파일 입력:** 기본 파일명은 빈 칸입니다. `New File.txt` 같은 값을 미리 넣지 않습니다.
 - **표시 경로와 접근 경로:** `currentPath`는 UI·히스토리용이고 `resolvedPath`는 실제 파일 접근용입니다. CloudStorage와 symlink에서도 표시 경로를 유지합니다. 접근 경로 선택에는 [path.ts](src/utils/path.ts)의 `coalescePanelPath`를 사용합니다. 이 함수는 빈 `resolvedPath`도 처리하므로 단순한 `??`로 대체하지 않습니다.
 - **덮어쓰기:** 복사·이동의 폴더 덮어쓰기는 합칩니다. 대상에만 있는 파일을 지우지 않습니다. 파일 덮어쓰기 복사는 임시 파일을 거치고, 덮어쓰기 이동은 되돌리기에 등록하지 않습니다. 같은 이름의 원본 여러 개를 덮어쓰거나 원본을 품은 폴더에 덮어쓰는 작업은 거부합니다.
+- **이름·압축:** 이름 바꾸기의 같은 항목 판정은 링크를 따라가지 않습니다. 선택 압축의 작업 폴더는 `target_dir`이 아니라 선택 경로에서 정하며, unix에서는 링크를 링크로 저장합니다. 새 폴더는 같은 이름이 있으면 실패합니다. 체크섬은 일반 파일만 받습니다.
 - **삭제:** 휴지통 이동과 영구 삭제를 구분합니다. 휴지통 이동 실패를 영구 삭제로 대체하지 않습니다. 영구 삭제의 `confirmed_path_count` 확인을 유지합니다.
 
 ## 코드 위치
@@ -35,6 +36,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 
 ### Tauri 명령과 작업 큐
 
+- 재시작 때 남은 대기·실행 작업은 `Failed`로 복원하고 자동 실행하지 않습니다. 취소 여부는 정해진 문구로만 판별합니다(`"cancel"` 부분 문자열 금지). 삭제 재시도는 실행기와 같은 대상 순서로 완료분을 건너뜁니다.
 - 직접 `invoke()` 호출은 `src/hooks/tauriCommands/`에 둡니다. 컴포넌트와 일반 훅은 `useFileSystem()`을 사용합니다.
 - [jobCommands.ts](src/hooks/tauriCommands/jobCommands.ts)가 프런트엔드 작업 payload를 Rust의 필드 이름으로 변환합니다. UI 타입만 보고 IPC 필드 이름을 추정하지 않습니다.
 - [useJobQueue.ts](src/hooks/useJobQueue.ts)가 작업 복원과 `job-updated` 이벤트를 처리합니다. 삭제 결과는 패널에서 제거한 뒤 갱신하고, 복사·이동 등은 영향 받은 디렉터리를 갱신합니다.
@@ -45,6 +47,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - [panelHelpers.ts](src/utils/panelHelpers.ts)의 `syncPanelWithActiveTab`이 활성 탭과 패널 상단 상태를 맞춥니다.
 - 파일 작업 뒤 갱신은 [panelRefresh.ts](src/store/panelRefresh.ts)의 공통 함수를 사용합니다. 같은 폴더를 보는 반대 패널과 확장된 하위 폴더도 고려해야 합니다.
 - 이전에 읽은 Zustand 객체로 최신 상태를 덮어쓰지 않도록 주의합니다. 중간에 동기 action을 호출한 뒤 오래된 snapshot을 저장하는 패턴을 피합니다.
+- 커서 대상은 `files[cursorIndex]`로 읽지 않습니다. `cursorIndex`는 화면 행(필터·펼친 하위 포함) 기준이므로 [cursorEntry.ts](src/store/cursorEntry.ts)의 `getCursorEntry`를 사용합니다. 복사·이동은 중첩 선택을 합치고, 삭제 대상은 확인창을 열 때 고정합니다.
 - 패널 `files`에는 루트 항목만 있습니다. 확장된 하위 항목은 [fileEntryElement.ts](src/components/panel/fileEntryElement.ts)의 `data-entry-*` 정보와 [usePanelContextMenu.ts](src/components/panel/usePanelContextMenu.ts)의 처리 경로를 확인합니다.
 - [syncExecution.ts](src/features/syncExecution.ts)는 상대 경로를 유지해 대상 경로를 만들고, 폴더 전체 작업에 포함되는 자식 작업을 제외합니다. 파일·폴더가 엇갈린 항목(`isKindMismatch`)은 화면·일괄 방향 지정·실행에서 모두 제외합니다. 비교에서 읽지 못한 경로(깨진 링크, 권한 없음)는 [sync_commands.rs](src-tauri/src/commands/sync_commands.rs)가 양쪽 결과에서 빼고 `skipped`로 알립니다. 그 항목을 품은 한쪽 전용 폴더는 통째 복사 대신 읽을 수 있는 하위 항목을 개별로 보여줍니다. 한쪽만 있는 것으로 보여 덮어쓰지 않게 하기 위해서입니다. 대소문자·NFC/NFD만 다른 이름은 파일시스템이 같은 항목으로 보면 한 행으로 짝짓고, 한쪽에만 있는 항목은 덮어쓰기 없이 복사합니다. 종류가 엇갈린 항목의 하위 항목은 결과에서 뺍니다.
 
@@ -59,6 +62,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - 크기 캐시는 localStorage가 아니라 Rust의 앱 데이터 폴더 `size-cache-v1.json`에 보관합니다([size_cache.rs](src-tauri/src/commands/fs/metadata/size_cache.rs)). 오래된 exact·limited 값은 estimated/stale로 복원합니다.
 - 크기 스캔은 경로별로 공유하며 마지막 요청자가 취소할 때 중단합니다([shared_scan.rs](src-tauri/src/commands/fs/metadata/dir_size/shared_scan.rs)). 하위 폴더 결과를 캐시에 반영할 때 더 최근의 정확 계산을 덮어쓰지 않습니다.
 - 크기 계산은 sparse 파일의 할당 크기 예외와 하드링크 중복 제거를 유지하며 symlink·reparse point·다른 볼륨·macOS 데이터 firmlink로 내려가지 않습니다. 전용 rayon 풀, 네트워크 단일 스레드, 진행 이벤트 제한과 macOS bulk 조회의 기준은 [dir_size](src-tauri/src/commands/fs/metadata/dir_size)를 확인합니다. `unsafe` bulk 처리는 `bulk_listing.rs`에 둡니다.
+- 스캔 도중 바뀐 경로의 크기 결과는 디스크 캐시에 저장하지 않습니다. 감시 해제 실패는 감시 동기화를 중단시키지 않습니다.
 - 감시는 패널이 떠난 최근 경로도 포함합니다. 감시 범위 밖의 검증 표시를 지우고 외부 변경으로 stale이 된 값은 디스크 캐시에서도 낮춰 이전 값이 정확한 값으로 되살아나지 않게 합니다.
 - 창 상태는 Tauri window-state 플러그인이 복원합니다. macOS 잠자기 후 렌더러 복구는 [useRendererRecovery.ts](src/hooks/useRendererRecovery.ts)가 담당합니다. 시간 설정은 문서에 복제하지 않고 코드 상수를 확인합니다.
 

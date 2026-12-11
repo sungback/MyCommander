@@ -190,16 +190,12 @@ export const useFileListDrag = ({
           });
 
           if (crossPanelDropIntent) {
-            const result = runCrossPanelDropAction({
+            // 차단되면 사유는 토스트로 표시된다. 드래그 상태는 어느 쪽이든 아래에서 비운다.
+            runCrossPanelDropAction({
               paths: state.paths,
               intent: crossPanelDropIntent,
               handleDraggedCopy,
             });
-
-            // 차단되면(사유는 토스트로 표시됨) 아래 resetDragInteraction을 건너뛰고 종료한다.
-            if (result === "blocked") {
-              return;
-            }
           }
         }
       }

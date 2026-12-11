@@ -6,10 +6,12 @@ import {
   mockElementFromPoint,
   mockOpenDragCopyDialog,
   mockPanelState,
+  mockShowTransientToast,
   mockSubmitJob,
   registerFileListTestLifecycle,
 } from "../FileList.test-harness";
 import { FileList } from '../FileList';
+import { useDragStore } from '../../../store/dragStore';
 
 describe('FileList cross-panel drag copy', () => {
   registerFileListTestLifecycle();
@@ -207,4 +209,44 @@ describe('FileList cross-panel drag copy', () => {
       expect(mockSubmitJob).not.toHaveBeenCalled();
       expect(mockOpenDragCopyDialog).not.toHaveBeenCalled();
     });
+});
+
+describe('FileList 차단된 드롭 이후', () => {
+  registerFileListTestLifecycle();
+
+  it('차단된 cross-panel 드롭 뒤의 클릭은 드롭으로 처리하지 않는다', async () => {
+    mockPanelState.rightPanel.currentPath = '/home/user/Documents';
+    mockPanelState.rightPanel.resolvedPath = '/home/user/Documents';
+    render(
+      <>
+        <FileList {...makeProps({ panelId: 'left' })} />
+        <FileList {...makeProps({
+          panelId: 'right',
+          files: [],
+          currentPath: '/home/user/Documents',
+          accessPath: '/home/user/Documents',
+        })} />
+      </>
+    );
+    const [sourceList, targetList] = Array.from(
+      document.querySelectorAll('[tabindex="0"]')
+    ) as HTMLElement[];
+    const rect = (left: number) => () =>
+      ({ left, top: 0, right: left + 300, bottom: 300, width: 300, height: 300, x: left, y: 0 });
+    Object.defineProperty(sourceList, 'getBoundingClientRect', { configurable: true, value: rect(0) });
+    Object.defineProperty(targetList, 'getBoundingClientRect', { configurable: true, value: rect(320) });
+    const row = sourceList.querySelector('[data-entry-path="/home/user/Documents"]') as HTMLElement;
+
+    mockElementFromPoint(targetList);
+    fireEvent.mouseDown(row, { button: 0, clientX: 20, clientY: 20 });
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 100 }));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 402, clientY: 102 }));
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 402, clientY: 102 }));
+    });
+
+    // 차단 뒤 드래그 상태가 비워졌어야 한다.
+    expect(mockShowTransientToast).toHaveBeenCalled();
+    expect(useDragStore.getState().dragInfo).toBeNull();
+  });
 });

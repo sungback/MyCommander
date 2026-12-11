@@ -4,8 +4,33 @@ import {
   registerPanelStoreReset,
   usePanelStore,
 } from './panelStore.test-harness';
+import { __clearPendingPersistentSizeCacheWritesForTests } from './directorySizeCachePersistence';
+import {
+  __resetSessionVerifiedSizesForTests,
+  isSizeVerifiedThisSession,
+  recordSizeChange,
+} from './panelStoreFileHelpers';
 
 registerPanelStoreReset();
+
+describe("panelStore — 스캔 도중 변경된 결과", () => {
+  it("스캔 중 변경이 감지되면 디스크에 저장하지 않고 이번 세션 확인으로도 표시하지 않는다", () => {
+    __resetSessionVerifiedSizesForTests();
+    const tauriWindow = window as typeof window & { __TAURI_INTERNALS__?: unknown };
+    tauriWindow.__TAURI_INTERNALS__ = {};
+    try {
+      recordSizeChange("/changed/dir", 2000);
+      usePanelStore.getState().updateEntrySize("left", "/changed/dir", 10, 1000);
+
+      expect(getPendingPersistentSizeCacheUpserts()).toEqual([]);
+      expect(isSizeVerifiedThisSession("/changed/dir")).toBe(false);
+      expect(usePanelStore.getState().sizeCacheStale["/changed/dir"]).toBe(true);
+    } finally {
+      __clearPendingPersistentSizeCacheWritesForTests();
+      delete tauriWindow.__TAURI_INTERNALS__;
+    }
+  });
+});
 
 describe("panelStore — updateEntrySize", () => {
   it("updates entry size in both panels", () => {

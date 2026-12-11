@@ -10,6 +10,7 @@ import type { DirectorySizeScanResult } from "./tauriCommands/fileCommands";
 import { showTransientStatusMessage, type useAppCommands } from "./useAppCommands";
 import { calculatePanelDirectories } from "./calculatePanelDirectories";
 import type { UpdateEntrySizeHandler } from "./manualDirectorySizeScan";
+import { getCursorEntry } from "../store/cursorEntry";
 
 export type { DirectorySizeCalculationResult } from "./calculatePanelDirectories";
 
@@ -349,7 +350,7 @@ const handleModifiedShortcut = (
       return true;
     }
 
-    const current = panel.files[panel.cursorIndex];
+    const current = getCursorEntry(panel);
     if (current && current.name !== "..") {
       event.preventDefault();
       deps.openInfoDialog({ panelId: activePanel, path: current.path, entry: current });

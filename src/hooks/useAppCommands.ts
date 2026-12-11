@@ -13,6 +13,7 @@ import { runNfcRename } from "../features/normalizeFilenamesToNfc";
 import { runSelectionCommand } from "../features/selectionCommands";
 import { isMacPlatform } from "../utils/platform";
 import { getErrorMessage, useFileSystem } from "./useFileSystem";
+import { getCursorEntry } from "../store/cursorEntry";
 
 export { isMacPlatform };
 
@@ -30,7 +31,7 @@ const getPrimaryTarget = () => {
     return { path: selectedPath, kind: selectedEntry?.kind, entry: selectedEntry ?? undefined };
   }
 
-  const cursorEntry = panel.files[panel.cursorIndex];
+  const cursorEntry = getCursorEntry(panel);
   if (!cursorEntry || cursorEntry.name === "..") {
     return null;
   }
@@ -170,7 +171,7 @@ export function useAppCommands() {
     const panel = panelId === "left" ? state.leftPanel : state.rightPanel;
     const selected = Array.from(panel.selectedItems);
     if (selected.length > 0) return selected;
-    const cursor = panel.files[panel.cursorIndex];
+    const cursor = getCursorEntry(panel);
     if (cursor && cursor.name !== "..") return [cursor.path];
     return [];
   };

@@ -34,6 +34,8 @@ vi.mock('../../hooks/useFileSystem', () => ({
     submitJob: dialogContainerMocks.mockSubmitJob,
     copyFiles: vi.fn(),
     moveFiles: vi.fn(),
+    resolvePath: vi.fn(async (path: string) => path),
+    getFileAttributes: vi.fn(async () => ({ isDir: true })),
     checkCopyConflicts: dialogContainerMocks.mockCheckCopyConflicts,
     scanDirSize: dialogContainerMocks.mockScanDirSize,
     cancelDirSizeScan: dialogContainerMocks.mockCancelDirSizeScan,

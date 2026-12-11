@@ -11,6 +11,7 @@ import {
   serializeSelectionFile,
   type SelectionClipboardMode,
 } from "../utils/selectionText";
+import { getCursorEntry } from "../store/cursorEntry";
 
 export type SelectionCommandId =
   | "select-same-extension"
@@ -104,13 +105,13 @@ const getTargetPaths = (panel: PanelState): string[] => {
   if (selected.length > 0) {
     return selected;
   }
-  const cursorEntry = panel.files[panel.cursorIndex];
+  const cursorEntry = getCursorEntry(panel);
   return cursorEntry && cursorEntry.name !== ".." ? [cursorEntry.path] : [];
 };
 
 const selectSameExtension = () => {
   const { panelId, panel, setSelection } = getActivePanel();
-  const result = findSameExtensionPaths(panel.files, panel.files[panel.cursorIndex]);
+  const result = findSameExtensionPaths(panel.files, getCursorEntry(panel));
   if (!result) {
     showTransientToast("파일 위에 커서를 두고 실행하세요.", { tone: "error" });
     return;

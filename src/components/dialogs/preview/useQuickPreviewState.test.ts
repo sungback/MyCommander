@@ -151,4 +151,26 @@ describe("useQuickPreviewState", () => {
     expect(result.current.showSource).toBe(false);
     expect(result.current.sourceHighlightHtml).toBeNull();
   });
+
+  it("ignores a slower earlier load that finishes after a newer one", async () => {
+    const resolvers = new Map<string, (value: unknown) => void>();
+    mockLoadPreviewForPath.mockImplementation(
+      (path: string) => new Promise((resolve) => resolvers.set(path, resolve))
+    );
+
+    const { rerender, result } = renderHook(
+      ({ filePath }) => useQuickPreviewState({ isOpen: true, filePath }),
+      { initialProps: { filePath: "/tmp/slow.txt" } }
+    );
+    rerender({ filePath: "/tmp/fast.txt" });
+
+    await act(async () => {
+      resolvers.get("/tmp/fast.txt")?.({ type: "text", content: "fast" });
+    });
+    await act(async () => {
+      resolvers.get("/tmp/slow.txt")?.({ type: "text", content: "slow" });
+    });
+
+    expect(result.current.preview).toEqual({ type: "text", content: "fast" });
+  });
 });

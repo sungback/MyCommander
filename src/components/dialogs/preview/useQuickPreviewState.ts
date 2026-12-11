@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type PreviewState,
   loadPreviewForPath,
@@ -19,6 +19,9 @@ export const useQuickPreviewState = ({
   const [sourceHighlightHtml, setSourceHighlightHtml] = useState<string | null>(null);
   const [sourceHighlightError, setSourceHighlightError] = useState<string | null>(null);
 
+  // 가장 최근 요청의 번호. 늦게 끝난 이전 로드가 새 미리보기를 덮어쓰지 않게 한다.
+  const loadRequestIdRef = useRef(0);
+
   useEffect(() => {
     setShowSource(false);
     setSourceHighlightHtml(null);
@@ -26,13 +29,16 @@ export const useQuickPreviewState = ({
   }, [filePath]);
 
   const loadPreview = useCallback(async (path: string) => {
+    const requestId = ++loadRequestIdRef.current;
     setPreview({ type: "loading" });
 
     try {
       const nextPreview = await loadPreviewForPath(path);
+      if (requestId !== loadRequestIdRef.current) return;
       setPreview(nextPreview);
     } catch (error) {
       console.error("QuickPreview: failed to load file", error);
+      if (requestId !== loadRequestIdRef.current) return;
       setPreview({
         type: "error",
         error: error instanceof Error ? error.message : String(error),
@@ -44,6 +50,10 @@ export const useQuickPreviewState = ({
     if (isOpen && filePath) {
       void loadPreview(filePath);
     }
+    // 닫히거나 경로가 바뀌면 진행 중인 로드를 무효화한다.
+    return () => {
+      loadRequestIdRef.current += 1;
+    };
   }, [isOpen, filePath, loadPreview]);
 
   const isRendered = preview.type === "rendered";

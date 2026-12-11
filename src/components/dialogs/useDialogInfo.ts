@@ -89,7 +89,13 @@ export const useDialogInfo = ({
         // 권한으로 못 읽은 항목이 있으면 하한값(limited)으로 표시한다
         const status = result.inaccessibleCount > 0 ? "limited" : "exact";
         setInfoSizeStatus(status);
-        updateEntrySize(dialogTarget.panelId, infoEntry.path, result.size, undefined, status);
+        updateEntrySize(
+          dialogTarget.panelId,
+          infoEntry.path,
+          result.size,
+          result.startedAtMs,
+          status
+        );
       })
       .catch((error) => {
         finished = true;

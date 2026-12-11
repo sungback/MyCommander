@@ -101,6 +101,7 @@ vi.mock('../../store/panelStore', () => ({
       updateEntrySizeProgress: vi.fn(),
       setEntrySizeStatus: vi.fn(),
       setSelection: fileListMocks.mockSetSelection,
+      setCursorEntry: vi.fn(),
       selectOnly: fileListMocks.mockSelectOnly,
       clearSelection: fileListMocks.mockClearSelection,
       refreshPanel: fileListMocks.mockRefreshPanel,

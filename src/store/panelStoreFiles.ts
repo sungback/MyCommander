@@ -16,6 +16,7 @@ import {
   updatePanelEntrySize,
   updatePanelEntrySizeStatus,
 } from "../utils/panelHelpers";
+import { resolveCursorIndex } from "./cursorEntry";
 
 /** 활성 탭의 목록을 교체한다. 캐시된 폴더 크기를 입히고 정렬하며 커서를 유지한다. */
 export const setPanelFiles = (
@@ -38,18 +39,23 @@ export const setPanelFiles = (
 
     // 목록이 다시 로드되며 커서 위쪽 항목이 늘거나 줄어도 커서가 같은 항목(경로)에 머물게 한다.
     // 인덱스를 그대로 두면 감시 이벤트 등으로 행이 밀릴 때 커서가 이웃 항목으로 튄다.
-    let cursorIndex = preserveCursorIndex(tab.files, tab.cursorIndex, sortedFiles);
+    let cursorIndex = resolveCursorIndex(tab, sortedFiles);
+    let cursorEntry = tab.cursorEntry;
     if (tab.pendingCursorName) {
       const idx = sortedFiles.findIndex(
         (file) => file.name === tab.pendingCursorName
       );
-      if (idx !== -1) cursorIndex = idx;
+      if (idx !== -1) {
+        cursorIndex = idx;
+        cursorEntry = undefined;
+      }
     }
 
     return {
       ...tab,
       files: sortedFiles,
       cursorIndex,
+      cursorEntry,
       pendingCursorName: null,
     };
   });
@@ -69,6 +75,7 @@ export const sortPanelByField = (
       sortDirection,
       files: sortEntries(tab.files, field, sortDirection),
       cursorIndex: 0,
+      cursorEntry: undefined,
     };
   });
 

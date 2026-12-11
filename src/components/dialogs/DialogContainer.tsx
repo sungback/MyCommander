@@ -23,6 +23,7 @@ import {
   getSelectedItemsText,
   getSelectedPaths,
 } from "./dialogTargetPath";
+import { getCursorEntry } from "../../store/cursorEntry";
 import { useBasicFileOperationHandlers } from "./useBasicFileOperationHandlers";
 import { useCopyMoveFlow } from "./useCopyMoveFlow";
 import { useDialogInfo } from "./useDialogInfo";
@@ -71,13 +72,27 @@ export const DialogContainer: React.FC = () => {
           entry.path.normalize("NFC") === dialogTarget.path.normalize("NFC")
       ) ?? null
     : null);
-  const selectedPaths = getSelectedPaths({
+  const livePaths = getSelectedPaths({
     openDialog,
     dragCopyRequest,
     isPasteMode,
     clipboard,
     activePanel,
   });
+  // 삭제 대상은 확인창을 연 시점으로 고정한다. 창이 떠 있는 동안 목록·커서가 바뀌어도 따라가지 않는다.
+  // 제출 중(progress)에는 유지해, 실패해 확인창이 다시 열려도 같은 대상을 보여준다.
+  const frozenDeletePathsRef = React.useRef<string[] | null>(null);
+  const isDeleteDialog =
+    openDialog === "delete" || openDialog === "permanentDelete";
+  if (isDeleteDialog) {
+    frozenDeletePathsRef.current ??= livePaths;
+  } else if (openDialog !== "progress") {
+    frozenDeletePathsRef.current = null;
+  }
+  const selectedPaths =
+    isDeleteDialog && frozenDeletePathsRef.current
+      ? frozenDeletePathsRef.current
+      : livePaths;
 
   const { infoSize, infoSizeStatus, infoLoading, infoError } = useDialogInfo({
     openDialog,
@@ -157,7 +172,7 @@ export const DialogContainer: React.FC = () => {
   });
 
   // 와일드카드 선택의 기본 패턴: 커서가 확장자 있는 파일이면 같은 확장자, 아니면 전체.
-  const cursorEntry = activePanel.files[activePanel.cursorIndex];
+  const cursorEntry = getCursorEntry(activePanel);
   const initialPattern = React.useMemo(() => {
     if (!cursorEntry || cursorEntry.name === ".." || cursorEntry.kind !== "file") {
       return "*.*";

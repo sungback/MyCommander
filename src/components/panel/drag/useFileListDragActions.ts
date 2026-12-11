@@ -18,7 +18,8 @@ export const useFileListDragActions = (panelId: PanelId) => {
   const openDragCopyDialog = useDialogStore((s) => s.openDragCopyDialog);
 
   const handleDraggedCopy = useCallback(
-    async (paths: string[], targetPath: string, targetPanelId: PanelId) => {
+    async (selected: string[], targetPath: string, targetPanelId: PanelId) => {
+      const paths = collapseNestedDirectoryPaths(selected);
       const conflicts = await checkCopyConflicts(paths, targetPath);
 
       if (conflicts.length > 0) {

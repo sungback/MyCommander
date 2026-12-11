@@ -1,4 +1,4 @@
-import type { PanelState } from "../types/file";
+import type { FileEntry, PanelState } from "../types/file";
 import { updateActiveTab } from "../utils/panelHelpers";
 import { matchesWildcard } from "../utils/wildcardMatch";
 
@@ -95,4 +95,18 @@ export const setPanelCursor = (
   updateActiveTab(panelState, (tab) => ({
     ...tab,
     cursorIndex,
+    // 번호만 바뀐 것이므로 항목은 파일 목록이 다시 채운다.
+    cursorEntry: undefined,
+  }));
+
+// 파일 목록이 보이는 행에서 찾은 커서 항목(과 옮겨진 번호)을 기록한다.
+export const setPanelCursorEntry = (
+  panelState: PanelState,
+  cursorEntry: FileEntry | null,
+  cursorIndex?: number
+): PanelState =>
+  updateActiveTab(panelState, (tab) => ({
+    ...tab,
+    cursorEntry,
+    cursorIndex: cursorIndex ?? tab.cursorIndex,
   }));

@@ -104,6 +104,7 @@ export const cloneTabState = (tab: PanelTabState): PanelTabState => ({
   files: [...tab.files],
   selectedItems: new Set(),
   cursorIndex: 0,
+  cursorEntry: undefined,
   lastUpdated: Date.now(),
   expandedChildrenVersion: 0,
 });
@@ -131,6 +132,7 @@ export const syncPanelWithActiveTab = (panelState: PanelState): PanelState => {
     files: activeTab.files,
     selectedItems: activeTab.selectedItems,
     cursorIndex: activeTab.cursorIndex,
+    cursorEntry: activeTab.cursorEntry,
     sortField: activeTab.sortField,
     sortDirection: activeTab.sortDirection,
     lastUpdated: activeTab.lastUpdated,

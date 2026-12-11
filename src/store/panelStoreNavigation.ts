@@ -23,6 +23,7 @@ export const setPanelPath = (
       history: newHistory,
       historyIndex: newHistory.length - 1,
       cursorIndex: 0,
+      cursorEntry: undefined,
       selectedItems: new Set<string>(),
       pendingCursorName: pendingCursorName ?? null,
     };
@@ -91,6 +92,7 @@ export const navigatePanelHistory = (
     resolvedPath: displayPath,
     historyIndex: nextIndex,
     cursorIndex: 0,
+    cursorEntry: undefined,
     selectedItems: new Set<string>(),
     pendingCursorName: null,
   }));

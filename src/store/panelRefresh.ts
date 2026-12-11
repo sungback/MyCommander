@@ -8,6 +8,7 @@ import {
   isSameOrNestedPath,
   normalizePathForComparison,
 } from "../utils/path";
+import { resolveCursorIndex } from "./cursorEntry";
 
 type PanelId = "left" | "right";
 type PanelKey = `${PanelId}Panel`;
@@ -252,6 +253,8 @@ const applyDeletedPathRemoval = (paths: string[]) => {
     return {
       ...tab,
       files: nextFiles,
+      // 위쪽 항목이 지워져도 커서가 같은 항목(없어졌으면 다음 항목)에 남게 한다.
+      cursorIndex: resolveCursorIndex(tab, nextFiles),
       selectedItems: new Set(nextSelection),
     };
   });

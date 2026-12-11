@@ -64,3 +64,18 @@ describe("useFileListDragActions — 공간 부족 경고", () => {
     );
   });
 });
+
+describe("useFileListDragActions — 중첩 선택", () => {
+  it("드래그 복사는 선택한 폴더의 하위 항목을 따로 복사하지 않는다", async () => {
+    mockFs.checkCopyConflicts.mockResolvedValue([]);
+    mockFs.checkTransferSpace.mockResolvedValue({ insufficient: false, availableBytes: 1 });
+    mockFs.submitJob.mockResolvedValue({ id: "job-1" });
+    const { result } = renderHook(() => useFileListDragActions("left"));
+
+    await result.current.handleDraggedCopy(["/src/dir", "/src/dir/a"], "/dst", "right");
+
+    expect(mockFs.submitJob).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sourcePaths: ["/src/dir"] })
+    );
+  });
+});

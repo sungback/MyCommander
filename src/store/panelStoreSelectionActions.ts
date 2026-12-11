@@ -5,6 +5,7 @@ import {
   selectByPatternInPanel,
   selectOnlyInPanel,
   setPanelCursor,
+  setPanelCursorEntry,
   setPanelSelection,
   togglePanelSelection,
 } from "./panelStoreReducers";
@@ -21,6 +22,7 @@ type SelectionActions = Pick<
   | "selectByPattern"
   | "selectOnly"
   | "setCursor"
+  | "setCursorEntry"
   | "setSelection"
   | "toggleSelection"
 >;
@@ -88,6 +90,18 @@ export const createPanelStoreSelectionActions = (
     set((state) => {
       const panelKey = getPanelKey(panel);
       const nextPanelState = setPanelCursor(state[panelKey], cursorIndex);
+
+      return panelUpdate(panelKey, nextPanelState);
+    }),
+
+  setCursorEntry: (panel, cursorEntry, cursorIndex) =>
+    set((state) => {
+      const panelKey = getPanelKey(panel);
+      const nextPanelState = setPanelCursorEntry(
+        state[panelKey],
+        cursorEntry,
+        cursorIndex
+      );
 
       return panelUpdate(panelKey, nextPanelState);
     }),

@@ -20,6 +20,7 @@ export {
   selectByPatternInPanel,
   selectOnlyInPanel,
   setPanelCursor,
+  setPanelCursorEntry,
   setPanelSelection,
   togglePanelSelection,
 } from "./panelStoreSelection";

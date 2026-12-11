@@ -459,3 +459,23 @@ describe('DialogContainer', () => {
     expect(useDialogStore.getState().openDialog).toBe("progress");
   });
 });
+
+describe('DialogContainer 삭제 대상 고정', () => {
+  registerDialogContainerTestLifecycle();
+
+  it('대화상자가 열린 뒤 선택·커서가 바뀌어도 처음 대상을 삭제한다', async () => {
+    render(<DialogContainer />);
+
+    act(() => {
+      usePanelStore.getState().setSelection('left', ['/home/user/other.txt']);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    });
+
+    expect(screen.queryByText('"other.txt"')).not.toBeInTheDocument();
+    expect(mockSubmitJob).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'delete', paths: ['/home/user/LargeFolder'] })
+    );
+  });
+});

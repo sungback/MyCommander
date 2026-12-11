@@ -1,6 +1,7 @@
 // 일괄 이름 변경: 마스크([N] 이름, [E] 확장자, [C] 카운터)·찾기/바꾸기·대소문자로 미리보기를 만들고 충돌을 검사한다.
 import { FileEntry, FileType, PanelState } from "../types/file";
 import { joinPath } from "../utils/path";
+import { getCursorEntry } from "../store/cursorEntry";
 
 export type PanelId = "left" | "right";
 export type MultiRenameCaseMode = "keep" | "upper" | "lower" | "title";
@@ -56,7 +57,7 @@ export const defaultMultiRenameOptions: MultiRenameOptions = {
 
 // 선택이 없을 때 대상이 되는 커서 항목. ".." 상위 이동 항목은 제외한다.
 const getCursorCandidate = (panel: PanelState): FileEntry | null => {
-  const cursorEntry = panel.files[panel.cursorIndex];
+  const cursorEntry = getCursorEntry(panel);
   if (!cursorEntry || cursorEntry.name === "..") {
     return null;
   }

@@ -32,8 +32,15 @@ const withChangedEntry = <K extends string, V>(
 
 export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => ({
   updateEntrySize: (_panel, path, size, scanStartedAt, status = "exact") => {
-    queueStableSizeCacheWrite(path, size, status);
-    markSizeVerifiedThisSession(path);
+    // 스캔 도중 외부 변경이 감지됐다면 이 결과는 이미 낡았을 수 있으므로 디스크에 저장하지도, 이번 세션에 확인했다고 표시하지도 않는다.
+    const changedDuringScan =
+      scanStartedAt !== undefined && hasSizeChangedSince(path, scanStartedAt);
+    if (changedDuringScan) {
+      recordSizeScannedAt(path, scanStartedAt ?? Date.now());
+    } else {
+      queueStableSizeCacheWrite(path, size, status);
+      markSizeVerifiedThisSession(path);
+    }
 
     return set((state) => {
       const nextPanels = updateEntrySizeAcrossPanels(
@@ -46,10 +53,6 @@ export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => 
       const cachedSize = state.sizeCache[nextPanels.normalizedPath];
       const cachedStatus = state.sizeStatusCache[nextPanels.normalizedPath];
       const cachedStale = state.sizeCacheStale[nextPanels.normalizedPath];
-      // 스캔 도중 외부 변경이 감지됐다면 이 결과는 이미 낡았을 수 있으므로 stale을 유지해 다시 계산한다.
-      const changedDuringScan =
-        scanStartedAt !== undefined && hasSizeChangedSince(path, scanStartedAt);
-
       // 이전에 exact였던 값이 달라졌다면 조상 폴더의 exact 캐시도 더 이상 믿을 수 없다.
       const baseline =
         takeSizeBaseline(path) ??
@@ -86,6 +89,7 @@ export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => 
         ...state.sizeStatusCache,
         [nextPanels.normalizedPath]: status,
       };
+      // 스캔 도중 외부 변경이 감지됐다면 이 결과는 이미 낡았을 수 있으므로 stale을 유지해 다시 계산한다.
       const nextSizeCacheStale = {
         ...state.sizeCacheStale,
         ...(changedDuringScan
@@ -260,7 +264,7 @@ export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => 
         changed = true;
 
         // 바로 아래 폴더만 디스크 캐시에 남기고, 더 깊은 결과는 이번 실행의 메모리에만 둔다.
-        if (child.depth === 1) {
+        if (child.depth === 1 && !changedDuringScan) {
           queueStableSizeCacheWrite(child.path, child.size, status, scanStartedAt, false);
         } else {
           recordSizeScannedAt(child.path, scanStartedAt);

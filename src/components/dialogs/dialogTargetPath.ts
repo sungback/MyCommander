@@ -8,6 +8,8 @@ import {
 import { PanelState } from "../../types/file";
 import { getPanelAccessPath } from "../../utils/panelPath";
 import { isAbsolutePath, joinPath } from "../../utils/path";
+import { collapseNestedDirectoryPaths } from "../panel/drag/fileListDragRules";
+import { getCursorEntry } from "../../store/cursorEntry";
 
 export { getPanelAccessPath };
 
@@ -57,8 +59,16 @@ interface SelectedPathsArgs {
   activePanel: PanelState;
 }
 
+// 복사·이동은 선택한 폴더의 하위 항목을 따로 처리하지 않는다(삭제는 백엔드가 같은 정리를 한다).
+export const getSelectedPaths = (args: SelectedPathsArgs): string[] => {
+  const paths = getRawSelectedPaths(args);
+  return args.openDialog === "copy" || args.openDialog === "move"
+    ? collapseNestedDirectoryPaths(paths)
+    : paths;
+};
+
 // 대화상자가 처리할 원본 경로. 드래그 요청 > 붙여넣기(클립보드) > 활성 패널 선택 > 커서 항목 순으로 고른다.
-export const getSelectedPaths = ({
+const getRawSelectedPaths = ({
   openDialog,
   dragCopyRequest,
   isPasteMode,
@@ -74,8 +84,8 @@ export const getSelectedPaths = ({
   }
 
   const paths = Array.from(activePanel.selectedItems);
-  if (paths.length === 0 && activePanel.files[activePanel.cursorIndex]) {
-    const cursorFile = activePanel.files[activePanel.cursorIndex];
+  const cursorFile = getCursorEntry(activePanel);
+  if (paths.length === 0 && cursorFile) {
     // ".."는 상위 이동용 항목이라 작업 대상에서 뺀다.
     if (cursorFile.name !== "..") {
       paths.push(cursorFile.path);

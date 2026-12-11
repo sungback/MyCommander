@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { ClipboardState } from "../../store/clipboardStore";
-import { DialogType, DragCopyRequest } from "../../store/dialogStore";
+import {
+  DialogType,
+  DragCopyRequest,
+  useDialogStore,
+} from "../../store/dialogStore";
 import {
   submitCopyJob,
   submitMoveJobWithUndo,
@@ -16,7 +20,7 @@ import {
   resolveConflictAction,
   type PendingCopy,
 } from "./copyMoveConflict";
-import { getPanelAccessPath, resolveTargetPath } from "./dialogTargetPath";
+import { resolveTargetPath } from "./dialogTargetPath";
 
 interface UseCopyMoveFlowArgs {
   openDialog: DialogType;
@@ -34,10 +38,6 @@ interface UseCopyMoveFlowArgs {
   openDragCopyDialog: (request: DragCopyRequest) => void;
   closeDialog: () => void;
 }
-
-// 한글 경로의 NFC/NFD 차이를 무시하고 비교한다
-const pathsMatchNfc = (left: string, right: string) =>
-  left.normalize("NFC") === right.normalize("NFC");
 
 /** 복사·이동 다이얼로그의 제출, 이름 충돌 처리(덮어쓰기/기존 항목 건너뛰기), 작업 큐 등록을 담당하는 훅. */
 export const useCopyMoveFlow = ({
@@ -80,23 +80,28 @@ export const useCopyMoveFlow = ({
     );
   };
 
-  // 단일 항목 이동은 "폴더로 이동"인지 "새 이름으로 이동"인지 입력값으로 판별해야 한다.
-  // 여러 항목이거나 구분자로 끝나거나 패널 폴더와 같은 경로면 폴더로 본다.
-  const isDirectoryMoveTarget = (paths: string[], targetPath: string) => {
+  // 단일 항목 이동은 "폴더로 이동"인지 "새 이름으로 이동"인지 판별해야 한다.
+  // Rust(resolve_move_destination)와 같이 대상이 실제로 있는 폴더(링크는 따라감)면 폴더 안으로 본다.
+  const isDirectoryMoveTarget = async (paths: string[], targetPath: string) => {
     if (paths.length !== 1) {
       return true;
     }
 
-    const trimmedInput = inputValue.trim();
-    if (trimmedInput.endsWith("/") || trimmedInput.endsWith("\\")) {
-      return true;
+    try {
+      const resolvedPath = await fs.resolvePath(targetPath);
+      return (await fs.getFileAttributes(resolvedPath)).isDir;
+    } catch {
+      return false; // 없는 경로는 새 이름이다.
     }
+  };
 
-    const basePanel = isPasteMode ? activePanel : targetPanel;
-    return (
-      pathsMatchNfc(trimmedInput, basePanel.currentPath) ||
-      pathsMatchNfc(targetPath, getPanelAccessPath(basePanel))
-    );
+  // 제출을 준비하는 동안 대화상자를 닫으면(Esc) 작업을 만들지 않는다.
+  const watchDialogClose = () => {
+    let closed = false;
+    const unsubscribe = useDialogStore.subscribe((state) => {
+      if (state.openDialog === null) closed = true;
+    });
+    return { isClosed: () => closed, unsubscribe };
   };
 
   const executeCopyMove = async (
@@ -104,7 +109,8 @@ export const useCopyMoveFlow = ({
     paths: string[],
     targetPath: string,
     keepBoth: boolean = false,
-    overwrite: boolean = false
+    overwrite: boolean = false,
+    isCancelled?: () => boolean
   ): Promise<boolean> => {
     if (paths.length === 0 || targetPath.trim().length === 0) {
       throw new Error(
@@ -114,9 +120,23 @@ export const useCopyMoveFlow = ({
       );
     }
 
-    // 공간이 부족하면 경고만 하고, 사용자가 취소하면 지금 다이얼로그로 돌아간다.
-    if (!(await confirmTransferSpace(fs, paths, targetPath, isMove))) {
-      return false;
+    const watcher = isCancelled ? null : watchDialogClose();
+    const cancelled = isCancelled ?? watcher!.isClosed;
+    let targetIsDirectory = false;
+    try {
+      // 공간이 부족하면 경고만 하고, 사용자가 취소하면 지금 다이얼로그로 돌아간다.
+      if (!(await confirmTransferSpace(fs, paths, targetPath, isMove))) {
+        return false;
+      }
+      // 이동 뒤에는 대상 상태가 달라지므로 제출 전에 확인한다.
+      if (isMove && !cancelled()) {
+        targetIsDirectory = await isDirectoryMoveTarget(paths, targetPath);
+      }
+      if (cancelled()) {
+        return false;
+      }
+    } finally {
+      watcher?.unsubscribe();
     }
 
     // 진행 다이얼로그를 먼저 띄우고, 제출이 실패하면 아래 catch에서 원래 다이얼로그로 되돌린다
@@ -127,7 +147,7 @@ export const useCopyMoveFlow = ({
           client: fs,
           sourcePaths: paths,
           targetDir: targetPath,
-          targetIsDirectory: isDirectoryMoveTarget(paths, targetPath),
+          targetIsDirectory,
           overwrite,
         });
       } else {
@@ -165,6 +185,7 @@ export const useCopyMoveFlow = ({
   const handleCopyMove = async (isMove: boolean) => {
     if (!inputValue || selectedPaths.length === 0) return;
 
+    const watcher = watchDialogClose();
     try {
       setIsSubmitting(true);
       setOperationError(null);
@@ -179,10 +200,20 @@ export const useCopyMoveFlow = ({
       });
 
       const conflicts = await fs.checkCopyConflicts(selectedPaths, targetPath);
+      if (watcher.isClosed()) return;
       if (conflicts.length > 0) {
         // 붙여넣기 복사는 확인 없이 두 파일을 모두 남긴다(keepBoth)
         if (isPasteMode && !isMove) {
-          if (!(await executeCopyMove(false, selectedPaths, targetPath, true))) {
+          if (
+            !(await executeCopyMove(
+              false,
+              selectedPaths,
+              targetPath,
+              true,
+              false,
+              watcher.isClosed
+            ))
+          ) {
             setIsSubmitting(false);
           }
           return;
@@ -194,13 +225,24 @@ export const useCopyMoveFlow = ({
         return;
       }
 
-      if (!(await executeCopyMove(isMove, selectedPaths, targetPath))) {
+      if (
+        !(await executeCopyMove(
+          isMove,
+          selectedPaths,
+          targetPath,
+          false,
+          false,
+          watcher.isClosed
+        ))
+      ) {
         setIsSubmitting(false);
       }
     } catch (error) {
       console.error(error);
       setCopyMoveError(error, isMove);
       setIsSubmitting(false);
+    } finally {
+      watcher.unsubscribe();
     }
   };
 

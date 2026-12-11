@@ -4,6 +4,7 @@ import { useCopyMoveFlow } from "./useCopyMoveFlow";
 import type { DialogType } from "../../store/dialogStore";
 import type { ClipboardState } from "../../store/clipboardStore";
 import { useFileOperationUndoStore } from "../../store/fileOperationUndoStore";
+import { useDialogStore } from "../../store/dialogStore";
 
 const {
   mockResolveTargetPath,
@@ -77,6 +78,8 @@ const defaultProps = () => ({
   fs: {
     checkCopyConflicts: mockCheckCopyConflicts,
     submitJob: mockSubmitJob,
+    resolvePath: vi.fn(async (path: string) => path),
+    getFileAttributes: vi.fn(async () => ({ isDir: true })),
   } as unknown as ReturnType<typeof import("../../hooks/useFileSystem").useFileSystem>,
   setOpenDialog: mockSetOpenDialog,
   openDragCopyDialog: mockOpenDragCopyDialog,
@@ -426,5 +429,75 @@ describe("useCopyMoveFlow — 공간 부족 경고", () => {
 
     expect(mockSubmitJob).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe("useCopyMoveFlow — 제출 중 닫기와 폴더 판정", () => {
+  const submitted = () => vi.fn().mockResolvedValue({ id: "job-9" });
+
+  beforeEach(() => {
+    useDialogStore.setState({ ...useDialogStore.getInitialState(), openDialog: "move" });
+    useFileOperationUndoStore.setState(useFileOperationUndoStore.getInitialState());
+    mockResolveTargetPath.mockReturnValue("/target/dir");
+    mockCheckCopyConflicts.mockResolvedValue([]);
+  });
+
+  const makeProps = (fsExtra: object, submitJob = submitted()) => ({
+    ...defaultProps(),
+    openDialog: "move" as DialogType,
+    selectedPaths: ["/source/a.txt"],
+    inputValue: "/target/dir",
+    fs: { checkCopyConflicts: mockCheckCopyConflicts, submitJob, ...fsExtra } as never,
+  });
+
+  it("충돌 확인 중에 닫으면 작업을 제출하지 않는다", async () => {
+    mockCheckCopyConflicts.mockImplementation(async () => {
+      useDialogStore.getState().closeDialog();
+      return [];
+    });
+    const submitJob = submitted();
+    const { result } = renderHook(() => useCopyMoveFlow(makeProps({}, submitJob)));
+    await act(() => result.current.handleCopyMove(false));
+    expect(submitJob).not.toHaveBeenCalled();
+  });
+
+  it("공간 확인 중에 닫으면 작업을 제출하지 않는다", async () => {
+    const submitJob = submitted();
+    const checkTransferSpace = vi.fn(async () => {
+      useDialogStore.getState().closeDialog();
+      return { insufficient: false, availableBytes: 1, requiredBytes: 1, complete: true };
+    });
+    const { result } = renderHook(() =>
+      useCopyMoveFlow(makeProps({ checkTransferSpace }, submitJob))
+    );
+    await act(() => result.current.handleCopyMove(false));
+    expect(submitJob).not.toHaveBeenCalled();
+  });
+
+  const undoTargetAfterMove = async (fsExtra: object) => {
+    const { result } = renderHook(() => useCopyMoveFlow(makeProps(fsExtra)));
+    await act(() => result.current.handleCopyMove(true));
+    return useFileOperationUndoStore.getState().pendingMoveOperations["job-9"]
+      ?.entries[0].currentPath;
+  };
+
+  it("끝에 / 없이 입력한 기존 폴더로의 이동은 폴더 안 이동으로 기록한다", async () => {
+    await expect(
+      undoTargetAfterMove({
+        resolvePath: vi.fn(async (path: string) => path),
+        getFileAttributes: vi.fn(async () => ({ isDir: true })),
+      })
+    ).resolves.toBe("/target/dir/a.txt");
+  });
+
+  it("없는 경로로의 이동은 이름 변경으로 기록한다", async () => {
+    await expect(
+      undoTargetAfterMove({
+        resolvePath: vi.fn(async () => {
+          throw new Error("does not exist");
+        }),
+        getFileAttributes: vi.fn(),
+      })
+    ).resolves.toBe("/target/dir");
   });
 });
