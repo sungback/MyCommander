@@ -513,7 +513,9 @@ async fn apply_windows_update(asset_url: &str) -> Result<(), String> {
 
     // cmd start는 ShellExecute를 거쳐 관리자 권한이 필요한 설치도 권한 상승 창을 띄울 수 있다.
     tokio::process::Command::new("cmd")
-        .args(["/C", "start", "", installer_path.to_str().unwrap()])
+        .arg("/C")
+        // 사용자 이름의 `&` 등이 명령 구분자가 되지 않게 경로를 직접 따옴표로 감싼다.
+        .raw_arg(format!("start \"\" \"{}\"", installer_path.display()))
         .args(WINDOWS_INSTALLER_UPDATE_ARGS)
         .spawn()
         .map_err(|e| format!("설치 프로그램 실행 실패: {e}"))?;

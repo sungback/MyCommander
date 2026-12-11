@@ -26,7 +26,17 @@ pub(crate) use rename::{create_file, rename_file};
 #[tauri::command(rename_all = "snake_case")]
 pub async fn create_directory(path: String) -> Result<(), String> {
     validate_fs_path(&path)?;
-    fs::create_dir_all(&path).map_err(|e| e.to_string())
+    // 상위 폴더는 만들되, 마지막 이름이 이미 있으면 성공으로 넘기지 않는다.
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::create_dir(&path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!("Target path already exists: {path}")
+        } else {
+            e.to_string()
+        }
+    })
 }
 
 #[cfg(test)]

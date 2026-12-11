@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "windows", test))]
+use super::super::super::path_display::path_to_display_string;
 use std::path::Path;
 use std::process::Command;
 
@@ -47,9 +49,12 @@ pub(super) fn open_file_with_default_app(path: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+
+        // 이름의 `&` 등이 명령 구분자가 되지 않게 raw_arg로 직접 따옴표를 감싼다.
         Command::new("cmd")
-            .args(["/C", "start", ""])
-            .arg(&resolved_path)
+            .arg("/C")
+            .raw_arg(cmd_start_argument(&resolved_path))
             .status()
             .map_err(|error| error.to_string())
             .and_then(|status| {
@@ -77,4 +82,31 @@ pub(super) fn open_file_with_default_app(path: &Path) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+// start의 첫 인자는 창 제목으로 해석되므로 빈 문자열을 넣는다.
+/// `cmd /C start "" "<경로>"`의 `/C` 뒤 부분. Windows 파일 이름에는 `"`가 없어 따옴표를 벗어날 수 없다.
+#[cfg(any(target_os = "windows", test))]
+fn cmd_start_argument(path: &Path) -> String {
+    format!("start \"\" \"{}\"", path_to_display_string(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cmd_start_argument;
+    use std::path::Path;
+
+    #[test]
+    fn cmd_start_argument_quotes_names_with_cmd_metacharacters() {
+        for (path, expected) in [
+            (r"C:\a&calc.txt", r#"start "" "C:\a&calc.txt""#),
+            (
+                r"\\?\C:\a b\x^(1)|y.txt",
+                r#"start "" "C:\a b\x^(1)|y.txt""#,
+            ),
+            (r"\\?\UNC\srv\share\a&b", r#"start "" "\\srv\share\a&b""#),
+        ] {
+            assert_eq!(cmd_start_argument(Path::new(path)), expected);
+        }
+    }
 }

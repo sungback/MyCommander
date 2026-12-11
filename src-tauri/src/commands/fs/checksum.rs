@@ -264,6 +264,13 @@ fn hash_file_with_progress(
     cancel: &AtomicBool,
     progress: &mut ProgressReporter,
 ) -> Result<Vec<(ChecksumAlgorithm, String)>, String> {
+    // FIFO 등은 여는 순간부터 멈출 수 있으므로 열기 전에 일반 파일인지 확인한다.
+    if !std::fs::metadata(path)
+        .map_err(|error| error.to_string())?
+        .is_file()
+    {
+        return Err("일반 파일만 체크섬을 계산할 수 있습니다.".to_string());
+    }
     let mut file = File::open(path).map_err(|error| error.to_string())?;
     progress.begin(file.metadata().map(|metadata| metadata.len()).unwrap_or(0));
     let mut hashers: Vec<(ChecksumAlgorithm, Hasher)> = algorithms

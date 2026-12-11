@@ -76,6 +76,32 @@ fn compute_reports_folder_and_missing_file_as_per_file_errors() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn fifo_is_rejected_without_blocking() {
+    let dir = temp_dir();
+    let fifo = dir.join("pipe");
+    assert!(std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap()
+        .success());
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let path = fifo.clone();
+    std::thread::spawn(move || {
+        let result = hash_file(&path, &[ChecksumAlgorithm::Md5], &AtomicBool::new(false));
+        let _ = sender.send(result);
+    });
+
+    let result = receiver.recv_timeout(std::time::Duration::from_secs(2));
+    if result.is_err() {
+        // 읽기에서 멈춘 스레드를 풀어 테스트 프로세스가 남지 않게 한다.
+        drop(std::fs::OpenOptions::new().write(true).open(&fifo));
+    }
+    assert!(result.expect("hashing a FIFO must not block").is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn parses_gnu_bsd_and_sfv_lines() {
     let gnu = parse_checksum_text(

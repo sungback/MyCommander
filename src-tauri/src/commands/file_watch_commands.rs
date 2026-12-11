@@ -53,34 +53,48 @@ pub fn sync_watched_directories(
         manager._event_tx = Some(tx);
     }
 
-    let currently_watched = manager.watched_paths.clone();
-    let paths_to_remove: Vec<PathBuf> = currently_watched
-        .difference(&desired_paths)
-        .cloned()
-        .collect();
-    let paths_to_add: Vec<PathBuf> = desired_paths
-        .difference(&currently_watched)
-        .cloned()
-        .collect();
-
+    // MutexGuard를 통해서는 필드를 나눠 빌릴 수 없어 먼저 &mut로 푼다.
+    let manager = &mut *manager;
     let watcher = manager
         .watcher
         .as_mut()
         .ok_or_else(|| "File watcher is not initialized".to_string())?;
 
+    apply_watch_changes(
+        watcher,
+        &mut manager.watched_paths,
+        desired_paths,
+        |watcher, path| watcher.watch(path, RecursiveMode::Recursive),
+        |watcher, path| watcher.unwatch(path),
+    )
+}
+
+// 감시 중인 경로(`watched`)와 원하는 경로의 차이만 반영한다.
+fn apply_watch_changes<W>(
+    watcher: &mut W,
+    watched: &mut HashSet<PathBuf>,
+    desired: HashSet<PathBuf>,
+    watch: impl Fn(&mut W, &Path) -> notify::Result<()>,
+    unwatch: impl Fn(&mut W, &Path) -> notify::Result<()>,
+) -> Result<(), String> {
+    let paths_to_remove: Vec<PathBuf> = watched.difference(&desired).cloned().collect();
+    let paths_to_add: Vec<PathBuf> = desired.difference(watched).cloned().collect();
+
+    // 삭제된 폴더(Linux 등)는 감시 해제가 실패한다. 여기서 중단하면 이후 동기화가 모두 막히므로 기록하고 넘어간다.
     for path in &paths_to_remove {
-        watcher
-            .unwatch(path)
-            .map_err(|error| format!("Failed to stop watching {}: {error}", path.display()))?;
+        if let Err(error) = unwatch(watcher, path) {
+            eprintln!("failed to stop watching {}: {error}", path.display());
+        }
+        watched.remove(path);
     }
 
-    for path in &paths_to_add {
-        watcher
-            .watch(path, RecursiveMode::Recursive)
+    // 감시에 성공한 경로만 기록해, 중간에 실패해도 목록이 실제 상태와 어긋나지 않게 한다.
+    for path in paths_to_add {
+        watch(watcher, &path)
             .map_err(|error| format!("Failed to watch {}: {error}", path.display()))?;
+        watched.insert(path);
     }
 
-    manager.watched_paths = desired_paths;
     Ok(())
 }
 
@@ -267,11 +281,12 @@ fn path_to_string(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        collect_changed_directories_and_paths, collect_watchable_paths,
+        apply_watch_changes, collect_changed_directories_and_paths, collect_watchable_paths,
         should_ignore_noisy_metadata_event_path,
     };
     use notify::event::{CreateKind, DataChange, ModifyKind, RemoveKind};
     use notify::EventKind;
+    use std::collections::HashSet;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -376,5 +391,27 @@ mod tests {
             &similarly_named_dir,
             &modify
         ));
+    }
+
+    #[test]
+    fn apply_watch_changes_continues_when_unwatch_fails() {
+        let mut watched = HashSet::from([PathBuf::from("/deleted")]);
+        let desired = HashSet::from([PathBuf::from("/kept")]);
+        let mut added: Vec<PathBuf> = Vec::new();
+
+        let result = apply_watch_changes(
+            &mut added,
+            &mut watched,
+            desired.clone(),
+            |added, path| {
+                added.push(path.to_path_buf());
+                Ok(())
+            },
+            |_, _| Err(notify::Error::watch_not_found()),
+        );
+
+        assert!(result.is_ok());
+        assert_eq!(added, vec![PathBuf::from("/kept")]);
+        assert_eq!(watched, desired);
     }
 }

@@ -13,15 +13,23 @@ const TOO_LARGE_PREVIEW_ERROR: &str =
     "파일이 너무 큽니다 (5MB 초과). 미리보기를 지원하지 않습니다.";
 
 pub async fn read_file_content(path: String, max_bytes: Option<u64>) -> Result<String, String> {
-    read_preview_file_content(Path::new(&path), preview_read_limit(max_bytes))
+    tokio::task::spawn_blocking(move || {
+        read_preview_file_content(Path::new(&path), preview_read_limit(max_bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 pub async fn read_file_binary(
     path: String,
     max_bytes: Option<u64>,
 ) -> Result<tauri::ipc::Response, String> {
-    read_preview_file_binary(Path::new(&path), binary_preview_read_limit(max_bytes))
-        .map(tauri::ipc::Response::new)
+    tokio::task::spawn_blocking(move || {
+        read_preview_file_binary(Path::new(&path), binary_preview_read_limit(max_bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map(tauri::ipc::Response::new)
 }
 
 // enforce가 true이면 한도를 넘는 파일은 오류로 거부하고, false이면 한도까지만 읽고 자른다.

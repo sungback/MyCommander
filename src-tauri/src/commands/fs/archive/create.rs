@@ -5,6 +5,7 @@ use super::paths::{
 };
 use super::process::{remove_temp_archive, spawn_zip_stderr_collector, spawn_zip_stdout_collector};
 use super::progress::{build_zip_canceled_message, build_zip_failure_details, emit_zip_progress};
+use crate::commands::fs::shared::{validate_fs_path, validate_fs_paths};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -42,6 +43,10 @@ pub(super) fn create_zip_archive_from_paths(
         return Err("No paths provided".to_string());
     }
 
+    // 압축 파일 경로는 zip의 작업 폴더와 무관해야 하므로 절대 경로만 받는다.
+    validate_fs_paths(paths)?;
+    validate_fs_path(target_dir)?;
+
     let target_dir_path = Path::new(target_dir);
     let stem = if archive_name.is_empty() {
         "Archive"
@@ -49,33 +54,76 @@ pub(super) fn create_zip_archive_from_paths(
         archive_name
     };
     let archive_path = get_unique_archive_path_named(target_dir_path, stem)?;
-    let entry_names = paths
-        .iter()
-        .filter_map(|raw_path| {
-            let path = PathBuf::from(raw_path);
-            if !path.exists() {
-                return None;
-            }
+    let (working_dir, entry_names) = plan_zip_entries(paths)?;
 
-            path.file_name()
-                .map(|name| name.to_string_lossy().to_string())
-        })
-        .collect::<Vec<_>>();
-
-    if entry_names.is_empty() {
-        return Err("No valid paths to compress".to_string());
-    }
-
-    let total_entries = count_zip_entries_for_named_paths(target_dir_path, &entry_names)?;
+    let total_entries = count_zip_entries_for_named_paths(&working_dir, &entry_names)?;
 
     create_zip_archive_with_zip_command(
         app,
-        target_dir_path.to_path_buf(),
+        working_dir,
         archive_path,
         entry_names,
         total_entries,
         cancel_flag,
     )
+}
+
+// zip의 작업 폴더와 항목 상대 이름을 선택한 경로에서만 정한다. target_dir은 표시 경로일 수 있어 쓰지 않는다.
+// 부모가 모두 같으면 그 폴더, 다르면 공통 상위 폴더를 기준으로 한다.
+fn plan_zip_entries(paths: &[String]) -> Result<(PathBuf, Vec<String>), String> {
+    // 깨진 링크도 링크로 담을 수 있으므로 symlink_metadata로 확인한다.
+    let selected: Vec<&Path> = paths
+        .iter()
+        .map(Path::new)
+        .filter(|path| fs::symlink_metadata(path).is_ok() && path.file_name().is_some())
+        .collect();
+
+    let mut working_dir: Option<PathBuf> = None;
+    for parent in selected.iter().filter_map(|path| path.parent()) {
+        working_dir = Some(match working_dir {
+            None => parent.to_path_buf(),
+            Some(common) => common
+                .components()
+                .zip(parent.components())
+                .take_while(|(left, right)| left == right)
+                .map(|(component, _)| component)
+                .collect(),
+        });
+    }
+    let working_dir = working_dir
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .ok_or_else(|| "No valid paths to compress".to_string())?;
+
+    let entry_names = selected
+        .iter()
+        .map(|path| {
+            path.strip_prefix(&working_dir)
+                .map(|name| name.to_string_lossy().to_string())
+                .map_err(|e| e.to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    Ok((working_dir, entry_names))
+}
+
+fn zip_command(
+    working_dir: &Path,
+    temp_archive_arg: &str,
+    entries: &[String],
+) -> std::process::Command {
+    let mut command = std::process::Command::new("zip");
+    command.current_dir(working_dir).args(["-r", "-1"]);
+    // 폴더 안의 심볼릭 링크는 링크로 저장한다. 선택 항목 자체가 링크면 링크만 담겨 내용이 빠지므로 따라간다.
+    #[cfg(unix)]
+    if !entries.iter().any(|entry| {
+        fs::symlink_metadata(working_dir.join(entry)).is_ok_and(|m| m.file_type().is_symlink())
+    }) {
+        command.arg("-y");
+    }
+    // `--` 뒤는 옵션이 아닌 항목 이름으로만 해석된다(이름이 `-`로 시작해도 안전).
+    // current_dir 기준 상대 이름을 넘기므로 아카이브에 절대 경로가 들어가지 않는다.
+    command.args([temp_archive_arg, "--"]).args(entries);
+    command
 }
 
 // 진행률 분모용 항목 수. 0으로 나누지 않도록 최소 1로 맞춘다.
@@ -101,9 +149,12 @@ fn count_zip_entries_for_named_paths(
 
     for entry_name in entry_names {
         let path = working_dir.join(entry_name);
-        let metadata = fs::metadata(&path).map_err(|e| e.to_string())?;
+        // 선택한 링크는 따라가고, 깨진 링크는 한 항목으로 센다.
+        let metadata = fs::metadata(&path)
+            .or_else(|_| fs::symlink_metadata(&path))
+            .map_err(|e| e.to_string())?;
 
-        if metadata.is_file() {
+        if !metadata.is_dir() {
             total_entries += 1;
             continue;
         }
@@ -133,7 +184,7 @@ fn create_zip_archive_with_zip_command(
     total_entries: u64,
     cancel_flag: &Arc<AtomicBool>,
 ) -> Result<String, String> {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     let temp_archive_path = get_hidden_temp_archive_path(&archive_path)?;
     let temp_archive_arg = temp_archive_path.to_string_lossy().to_string();
@@ -141,15 +192,8 @@ fn create_zip_archive_with_zip_command(
     let progress_counter = Arc::new(AtomicU64::new(0));
     emit_zip_progress(app, 0, total_entries, "Preparing...");
 
-    let mut command = Command::new("zip");
-    command
-        .current_dir(&working_dir)
-        // `--` 뒤는 옵션이 아닌 항목 이름으로만 해석된다(이름이 `-`로 시작해도 안전).
-        // current_dir 기준 상대 이름을 넘기므로 아카이브에 절대 경로가 들어가지 않는다.
-        .args(["-r", "-1", &temp_archive_arg, "--"])
-        .args(&entries)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut command = zip_command(&working_dir, &temp_archive_arg, &entries);
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     let mut child = command.spawn().map_err(|e| {
         format!(
@@ -214,5 +258,106 @@ fn create_zip_archive_with_zip_command(
             }
             None => std::thread::sleep(std::time::Duration::from_millis(100)),
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::{plan_zip_entries, zip_command};
+    use std::fs;
+    use std::io::Read;
+    use std::path::{Path, PathBuf};
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "mycommander_zip_create_{name}_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn compress(selected: &[&Path], archive: &Path) -> zip::ZipArchive<fs::File> {
+        let paths: Vec<String> = selected
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        let (working_dir, entries) = plan_zip_entries(&paths).unwrap();
+        let output = zip_command(&working_dir, &archive.to_string_lossy(), &entries)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        zip::ZipArchive::new(fs::File::open(archive).unwrap()).unwrap()
+    }
+
+    fn read_entry(zip: &mut zip::ZipArchive<fs::File>, name: &str) -> String {
+        let mut content = String::new();
+        zip.by_name(name)
+            .unwrap()
+            .read_to_string(&mut content)
+            .unwrap();
+        content
+    }
+
+    #[test]
+    fn compresses_the_selected_file_not_a_same_named_file_in_the_target() {
+        let tmp = temp_dir("same_name");
+        for (dir, content) in [("source", "selected"), ("other", "decoy")] {
+            fs::create_dir_all(tmp.join(dir)).unwrap();
+            fs::write(tmp.join(dir).join("x.txt"), content).unwrap();
+        }
+        let link = tmp.join("link");
+        std::os::unix::fs::symlink(tmp.join("other"), &link).unwrap();
+
+        let mut zip = compress(&[&tmp.join("source/x.txt")], &link.join("out.zip"));
+
+        assert_eq!(read_entry(&mut zip, "x.txt"), "selected");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn keeps_relative_names_when_selected_paths_have_different_parents() {
+        let tmp = temp_dir("different_parents");
+        for dir in ["root/one", "root/two", "out"] {
+            fs::create_dir_all(tmp.join(dir)).unwrap();
+        }
+        fs::write(tmp.join("root/one/x.txt"), "1").unwrap();
+        fs::write(tmp.join("root/two/x.txt"), "2").unwrap();
+
+        let mut zip = compress(
+            &[&tmp.join("root/one/x.txt"), &tmp.join("root/two/x.txt")],
+            &tmp.join("out/out.zip"),
+        );
+
+        assert_eq!(read_entry(&mut zip, "one/x.txt"), "1");
+        assert_eq!(read_entry(&mut zip, "two/x.txt"), "2");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn includes_contents_of_a_selected_symlink() {
+        let tmp = temp_dir("selected-symlink");
+        fs::write(tmp.join("real.txt"), "content").unwrap();
+        std::os::unix::fs::symlink("real.txt", tmp.join("link.txt")).unwrap();
+
+        let mut zip = compress(&[&tmp.join("link.txt")], &tmp.join("out.zip"));
+
+        assert_eq!(read_entry(&mut zip, "link.txt"), "content");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn stores_symlinks_as_links() {
+        let tmp = temp_dir("symlink");
+        fs::create_dir_all(tmp.join("dir")).unwrap();
+        fs::write(tmp.join("outside.txt"), "outside").unwrap();
+        std::os::unix::fs::symlink("../outside.txt", tmp.join("dir/link")).unwrap();
+
+        let mut zip = compress(&[&tmp.join("dir")], &tmp.join("out.zip"));
+
+        let mode = zip.by_name("dir/link").unwrap().unix_mode().unwrap();
+        assert_eq!(mode & 0o170000, 0o120000);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

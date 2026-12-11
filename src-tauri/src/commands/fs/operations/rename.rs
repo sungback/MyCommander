@@ -113,10 +113,19 @@ fn rename_same_entry_through_temporary_path(
     let temp_path = get_temporary_rename_path(old_path, 0)?;
 
     fs::rename(old_path, &temp_path).map_err(|e| e.to_string())?;
-    fs::rename(&temp_path, new_path).map_err(|error| {
+    // 원본을 옮긴 뒤에도 대상이 남아 있으면 다른 항목(하드링크 등)이므로 덮어쓰지 않는다.
+    let renamed = if fs::symlink_metadata(new_path).is_ok() {
+        Err(format!(
+            "Target path already exists: {}",
+            new_path.display()
+        ))
+    } else {
+        fs::rename(&temp_path, new_path).map_err(|e| e.to_string())
+    };
+    renamed.map_err(|error| {
         let rollback_result = fs::rename(&temp_path, old_path);
         match rollback_result {
-            Ok(()) => error.to_string(),
+            Ok(()) => error,
             Err(rollback_error) => {
                 format!("{} (rollback failed: {})", error, rollback_error)
             }
@@ -124,13 +133,20 @@ fn rename_same_entry_through_temporary_path(
     })
 }
 
+// 링크를 따라가지 않고 비교한다. 따라가면 링크와 그 대상이 같은 항목으로 보여 대상을 덮어쓴다.
 fn paths_refer_to_same_entry(left: &Path, right: &Path) -> bool {
-    left == right
-        || left
-            .canonicalize()
-            .ok()
-            .zip(right.canonicalize().ok())
-            .is_some_and(|(left, right)| left == right)
+    if left == right {
+        return true;
+    }
+    // Windows의 링크 식별자는 경로 자체라서, 대소문자만 바꾸는 이름은 따로 인정한다.
+    #[cfg(windows)]
+    if left.to_string_lossy().to_lowercase() == right.to_string_lossy().to_lowercase() {
+        return true;
+    }
+    matches!(
+        (entry_identity(left), entry_identity(right)),
+        (Some(left), Some(right)) if left == right
+    )
 }
 
 /// 검증 후 전부 임시 이름으로 옮기고 최종 이름으로 옮기는 두 단계로 처리한다. 어느 단계에서 실패해도 이미 옮긴 항목을 롤백한다.

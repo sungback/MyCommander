@@ -5,6 +5,10 @@ use super::super::paths::resolve_existing_path;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Windows Terminal 인자. `.`은 current_dir를 뜻한다.
+#[cfg(any(target_os = "windows", test))]
+const WT_ARGUMENTS: [&str; 2] = ["-d", "."];
+
 /// 플랫폼 기본 터미널을 작업 폴더와 함께 연다.
 pub(super) fn open_in_terminal_for_path(path: &Path) -> Result<(), String> {
     let terminal_path = working_directory_for_path(path)?;
@@ -27,28 +31,23 @@ pub(super) fn open_in_terminal_for_path(path: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        // start의 첫 인자는 창 제목으로 해석되므로 빈 문자열을 넣는다. Windows Terminal이 없으면 cmd.exe로 대체한다.
-        let status = Command::new("cmd")
-            .args(["/C", "start", "", "wt.exe", "-d"])
-            .arg(&terminal_path)
-            .status();
+        use std::os::windows::process::CommandExt;
 
-        match status {
-            Ok(status) if status.success() => {}
-            _ => {
-                Command::new("cmd")
-                    .args(["/C", "start", "", "cmd.exe", "/K", "cd", "/d"])
-                    .arg(&terminal_path)
-                    .status()
-                    .map_err(|error| error.to_string())
-                    .and_then(|status| {
-                        if status.success() {
-                            Ok(())
-                        } else {
-                            Err(format!("Terminal exited with status {status}"))
-                        }
-                    })?;
-            }
+        const CREATE_NEW_CONSOLE: u32 = 0x00000010;
+        // 폴더 이름의 `&`·`;`가 명령으로 해석되지 않게 경로는 인자가 아니라 current_dir로만 넘긴다.
+        // Windows Terminal이 없으면 cmd.exe로 대체한다.
+        if Command::new("wt.exe")
+            .args(WT_ARGUMENTS)
+            .current_dir(&terminal_path)
+            .spawn()
+            .is_err()
+        {
+            Command::new("cmd.exe")
+                .arg("/K")
+                .current_dir(&terminal_path)
+                .creation_flags(CREATE_NEW_CONSOLE)
+                .spawn()
+                .map_err(|error| error.to_string())?;
         }
     }
 
@@ -101,7 +100,12 @@ pub(super) fn working_directory_for_path(path: &Path) -> Result<PathBuf, String>
 
 #[cfg(test)]
 mod tests {
-    use super::working_directory_for_path;
+    use super::{working_directory_for_path, WT_ARGUMENTS};
+
+    #[test]
+    fn windows_terminal_arguments_never_carry_the_directory_name() {
+        assert_eq!(WT_ARGUMENTS, ["-d", "."]);
+    }
 
     #[test]
     fn working_directory_has_no_windows_extended_prefix() {

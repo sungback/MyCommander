@@ -13,6 +13,74 @@ fn create_test_dir(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("mycommander_operations_{name}_{suffix}"))
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn rename_does_not_treat_a_symlink_and_its_target_as_one_entry() {
+    let tmp = create_test_dir("rename_symlink_target");
+    fs::create_dir_all(&tmp).unwrap();
+    let target = tmp.join("b");
+    let link = tmp.join("a");
+    fs::write(&target, b"data").unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let as_string = |path: &PathBuf| path.to_string_lossy().into_owned();
+
+    // 링크 -> 대상 이름, 대상 -> 링크 이름 모두 덮어쓰기이므로 거부해야 한다.
+    for (from, to) in [(&link, &target), (&target, &link)] {
+        let result = rename_file(as_string(from), as_string(to)).await;
+        assert!(result.is_err(), "{result:?}");
+        assert!(!fs::symlink_metadata(&target).unwrap().is_symlink());
+        assert_eq!(fs::read(&target).unwrap(), b"data");
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+    }
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn rename_onto_a_hard_link_is_rejected_without_leaving_temp_files() {
+    let tmp = create_test_dir("rename_hard_link");
+    fs::create_dir_all(&tmp).unwrap();
+    let first = tmp.join("a");
+    let second = tmp.join("b");
+    fs::write(&first, b"data").unwrap();
+    fs::hard_link(&first, &second).unwrap();
+
+    let result = rename_file(
+        first.to_string_lossy().into_owned(),
+        second.to_string_lossy().into_owned(),
+    )
+    .await;
+
+    assert!(result.is_err(), "{result:?}");
+    let mut names: Vec<_> = fs::read_dir(&tmp)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["a", "b"]);
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[tokio::test]
+async fn create_directory_rejects_existing_names_and_creates_nested_ones() {
+    let tmp = create_test_dir("create_directory");
+    fs::create_dir_all(tmp.join("exists")).unwrap();
+    fs::write(tmp.join("file"), b"").unwrap();
+
+    for name in ["exists", "file"] {
+        let result = create_directory(tmp.join(name).to_string_lossy().into_owned()).await;
+        assert!(result.unwrap_err().contains("already exists"), "{name}");
+    }
+    create_directory(tmp.join("new/nested").to_string_lossy().into_owned())
+        .await
+        .unwrap();
+    assert!(tmp.join("new/nested").is_dir());
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
 #[test]
 fn move_path_falls_back_when_rename_crosses_filesystems() {
     let tmp = create_test_dir("cross_filesystem_file_move");
