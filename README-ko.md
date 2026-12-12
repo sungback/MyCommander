@@ -86,6 +86,7 @@ PDF·PPTX 미리보기는 왼쪽 썸네일과 현재 페이지를 표시합니�
 | 앱 개발 모드 | `npm run tauri dev` |
 | 화면 개발 서버 | `npm run dev` |
 | 타입 검사 | `npm run typecheck` |
+| 린트 | `npm run lint` |
 | 관련 프런트엔드 테스트 | `npm run test -- <테스트 파일 또는 이름>` |
 | 프런트엔드 전체 검사 | `npm run verify:frontend` |
 | Rust 전체 검사 | `npm run verify:rust` |

@@ -86,6 +86,7 @@ Short results are shown as toasts and long operations as a progress dialog. The 
 | App in development mode | `npm run tauri dev` |
 | UI development server | `npm run dev` |
 | Type check | `npm run typecheck` |
+| Lint | `npm run lint` |
 | Related frontend tests | `npm run test -- <test file or name>` |
 | Full frontend checks | `npm run verify:frontend` |
 | Full Rust checks | `npm run verify:rust` |
