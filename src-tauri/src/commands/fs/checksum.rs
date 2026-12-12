@@ -461,9 +461,13 @@ fn parse_checksum_text(text: &str, is_sfv: bool) -> Vec<ParsedChecksumLine> {
 fn resolve_listed_path(base_dir: &Path, name: &str) -> Result<PathBuf, String> {
     let relative = Path::new(name);
     let escapes = relative.is_absolute()
-        || relative
-            .components()
-            .any(|component| matches!(component, Component::ParentDir | Component::Prefix(_)));
+        || relative.components().any(|component| {
+            matches!(
+                component,
+                // Windows의 "/name"은 is_absolute()가 false라 RootDir로 따로 막는다.
+                Component::ParentDir | Component::Prefix(_) | Component::RootDir
+            )
+        });
     if escapes {
         return Err("체크섬 파일 폴더 밖의 경로는 확인하지 않습니다.".to_string());
     }

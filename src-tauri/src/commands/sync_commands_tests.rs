@@ -46,7 +46,9 @@ fn compare_directories_skips_shared_directory_metadata_noise() {
             .collect::<Vec<_>>()
     );
     assert!(
-        items.iter().any(|item| item.rel_path == "docs/report.md"),
+        items
+            .iter()
+            .any(|item| normalize_relative_path(&item.rel_path) == "docs/report.md"),
         "changed nested files should still be reported"
     );
 
