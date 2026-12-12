@@ -33,7 +33,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 | `e2e/` | 실제 앱 E2E (`npm run test:e2e`, CI는 `.github/workflows/e2e.yml`, 릴리즈 게이트 아님) |
 | `src-tauri/src/lib.rs` | Tauri 앱 구성과 명령 등록 |
 | `src-tauri/permissions/` / `src-tauri/capabilities/` | 명령 권한과 창별 허용 범위 |
-| `.github/workflows/` / `scripts/` | CI·릴리즈 / 검증·관리 스크립트 |
+| `.github/workflows/` / `scripts/` | CI·릴리즈 / 검증·관리 스크립트. Windows·macOS Rust 검사는 `ci-cross-platform.yml`(릴리즈 preflight 아님) |
 
 ## 변경 시 알아야 할 연결 관계
 

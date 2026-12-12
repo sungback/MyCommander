@@ -1,0 +1,42 @@
+name: "CI (Windows/macOS)"
+
+# release.yml이 ci.yml을 preflight로 호출하므로, 러너 대기가 릴리즈를 늦추지 않게 별도 워크플로로 둔다.
+on:
+  push:
+    branches:
+      - main
+    tags-ignore:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v5
+
+      - name: 공통 CI 환경 준비
+        uses: ./.github/actions/setup-ci
+
+      # tauri::generate_context!가 frontendDist 폴더를 요구한다.
+      - name: 프런트엔드 dist 자리 만들기
+        shell: bash
+        run: mkdir -p dist
+
+      - name: Rust Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+
+      - name: Rust 테스트 실행
+        run: cargo test --manifest-path src-tauri/Cargo.toml
