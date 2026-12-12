@@ -4,6 +4,8 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 
 사용법은 [README.md](README.md)(영문)·[README-ko.md](README-ko.md)(한국어), 작업 규칙은 [AGENTS.md](AGENTS.md), 이어서 할 일은 `TASKS.md`(로컬 전용, 저장소에 커밋하지 않음)를 참고합니다.
 
+@AGENTS.md
+
 ## 설계 정책
 
 아래 동작은 의도된 정책입니다. 관련 변경을 요청받지 않았다면 유지합니다.
@@ -28,6 +30,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 | `src-tauri/src/commands/fs/` | 파일 조회·작업·압축 |
 | `src-tauri/src/commands/jobs/` | 작업 큐·진행·실행·영속화 |
 | `src-tauri/src/commands/system/` | 드라이브·경로·메뉴·실행 |
+| `e2e/` | 실제 앱 E2E (`npm run test:e2e`, CI는 `.github/workflows/e2e.yml`, 릴리즈 게이트 아님) |
 | `src-tauri/src/lib.rs` | Tauri 앱 구성과 명령 등록 |
 | `src-tauri/permissions/` / `src-tauri/capabilities/` | 명령 권한과 창별 허용 범위 |
 | `.github/workflows/` / `scripts/` | CI·릴리즈 / 검증·관리 스크립트 |
@@ -72,6 +75,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - PPTX HTML은 파일에서 온 내용이므로 스크립트 없는 sandbox iframe에서만 표시합니다. Worker의 Blob은 화면 쪽에서 객체 URL로 다시 만들고 닫을 때 해제합니다. 좌표·겹침·이미지 자르기와 미지원 형식 처리는 [pptx](src/components/dialogs/preview/pptx)를 확인합니다.
 - XLSX는 [xlsxRenderer.ts](src/components/dialogs/preview/quickPreviewRenderers/xlsxRenderer.ts)의 무압축 재포장을 유지합니다. 이를 빼면 fflate의 blob Worker가 CSP에 막혀 미리보기가 멈출 수 있습니다. 해결을 위해 CSP를 넓히지 않습니다.
 - SQLite 미리보기는 read-only이며 민감 경로 차단을 유지합니다.
+- 자체 업데이트([update.rs](src-tauri/src/commands/system/update.rs))는 이 저장소의 GitHub 릴리스 자산 URL만 받습니다. macOS는 실행 중인 앱과 같은 개발자 팀의 서명을 확인하지 못하면 교체하지 않습니다. 이 확인들을 완화하지 않습니다.
 - Windows 명령 실행은 확장 경로 접두어를 제거하고 `current_dir`와 `raw_arg`를 사용합니다([shell.rs](src-tauri/src/commands/system/launch/shell.rs)). 인용된 `cd` 문자열로 바꾸지 않습니다. CMD의 UNC 작업 폴더 제한도 고려합니다.
 - [transferSpaceCheck.ts](src/features/transferSpaceCheck.ts)는 복사·이동·검색 결과·동기화 전 공간 부족을 경고합니다. 사용자가 계속할 수 있는 경고이며, 드래그 경고 중에는 패널 단축키도 막습니다. 같은 볼륨 이동은 제외하고, 확인 오류·미확인 공간은 작업을 막지 않습니다.
 
