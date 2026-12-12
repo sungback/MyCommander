@@ -15,6 +15,7 @@ pub struct ProgressPayload {
 }
 
 /// 외부 명령 실패를 종료 코드와 stderr/stdout 요약 한 줄로 만든다.
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn format_command_failure(command_name: &str, output: &std::process::Output) -> String {
     let status = output
         .status
@@ -42,6 +43,8 @@ pub(crate) fn format_command_failure(command_name: &str, output: &std::process::
     }
 }
 
+// Windows 빌드에서는 테스트만 쓴다.
+#[cfg(any(test, not(target_os = "windows")))]
 pub(crate) fn compact_command_output(output: &[u8]) -> Option<String> {
     // Windows 명령은 로컬 코드페이지(한국어 환경에서는 CP949)로 출력할 수 있어, UTF-8이 아니면 EUC-KR로 해석한다.
     #[cfg(target_os = "windows")]
@@ -64,6 +67,7 @@ pub(crate) fn compact_command_output(output: &[u8]) -> Option<String> {
 }
 
 /// 압축 해제 도구 출력에서 손상된 zip 징후가 있는지 보고 사용자용 메시지를 고른다.
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn describe_invalid_zip_problem<'a, I>(outputs: I) -> &'static str
 where
     I: IntoIterator<Item = &'a std::process::Output>,
@@ -78,6 +82,7 @@ where
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 fn command_output_indicates_invalid_zip(output: &std::process::Output) -> bool {
     let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -85,6 +90,8 @@ fn command_output_indicates_invalid_zip(output: &std::process::Output) -> bool {
 }
 
 // 도구마다 문구가 달라 알려진 오류 문구를 소문자로 비교한다.
+// Windows 빌드에서는 테스트만 쓴다.
+#[cfg(any(test, not(target_os = "windows")))]
 pub(crate) fn indicates_invalid_zip_message(message: &str) -> bool {
     let lower = message.to_ascii_lowercase();
 
