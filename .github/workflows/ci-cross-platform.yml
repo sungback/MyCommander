@@ -39,4 +39,15 @@ jobs:
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
 
       - name: Rust 테스트 실행
+        if: runner.os != 'Windows'
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      # Windows의 lib 테스트 exe에는 앱 manifest가 없어 STATUS_ENTRYPOINT_NOT_FOUND로 시작하지 못한다.
+      # Common Controls v6 의존성을 테스트 빌드에만 넣는다. 인수에 공백이 있어 CARGO_ENCODED_RUSTFLAGS를 쓴다.
+      - name: Rust 테스트 실행 (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dependency="/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"
+          export CARGO_ENCODED_RUSTFLAGS="-Clink-arg=/MANIFEST:EMBED"$'\x1f'"-Clink-arg=$dependency"
+          MSYS_NO_PATHCONV=1 cargo test --manifest-path src-tauri/Cargo.toml --lib
