@@ -198,7 +198,8 @@ async fn apply_macos_update(asset_url: &str) -> Result<(), String> {
     // Download archive via curl
     let curl_status = tokio::process::Command::new("curl")
         .args(CURL_HTTPS_ONLY_ARGS)
-        .args(["-fSL", asset_url, "-o", archive_path.to_str().unwrap()])
+        .args(["-fSL", asset_url, "-o"])
+        .arg(&archive_path)
         .status()
         .await
         .map_err(|e| format!("다운로드 명령(curl) 실행 실패: {e}"))?;
@@ -215,12 +216,10 @@ async fn apply_macos_update(asset_url: &str) -> Result<(), String> {
         .map_err(|e| format!("압축 해제 디렉터리 생성 실패: {e}"))?;
 
     let tar_status = tokio::process::Command::new("tar")
-        .args([
-            "-xzf",
-            archive_path.to_str().unwrap(),
-            "-C",
-            extract_dir.to_str().unwrap(),
-        ])
+        .arg("-xzf")
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(&extract_dir)
         .status()
         .await
         .map_err(|e| format!("압축 해제 명령(tar) 실행 실패: {e}"))?;
@@ -259,7 +258,8 @@ async fn apply_macos_update(asset_url: &str) -> Result<(), String> {
 
     // Strip quarantine attribute just in case
     let _ = tokio::process::Command::new("xattr")
-        .args(["-dr", "com.apple.quarantine", new_app.to_str().unwrap()])
+        .args(["-dr", "com.apple.quarantine"])
+        .arg(&new_app)
         .status()
         .await;
 
@@ -269,7 +269,7 @@ async fn apply_macos_update(asset_url: &str) -> Result<(), String> {
     let rename_result = tokio::fs::rename(&current_bundle, &backup_path).await;
     if rename_result.is_ok() {
         let ditto_status = tokio::process::Command::new("ditto")
-            .args([new_app.to_str().unwrap(), current_bundle.to_str().unwrap()])
+            .args([&new_app, &current_bundle])
             .status()
             .await;
 
@@ -425,7 +425,8 @@ async fn apply_windows_portable_update(
     let downloaded = temp_base.join("portable.exe");
     let curl_status = tokio::process::Command::new("curl")
         .args(CURL_HTTPS_ONLY_ARGS)
-        .args(["-fSL", portable_url, "-o", downloaded.to_str().unwrap()])
+        .args(["-fSL", portable_url, "-o"])
+        .arg(&downloaded)
         .status()
         .await
         .map_err(|e| format!("다운로드 명령(curl) 실행 실패: {e}"))?;
@@ -501,7 +502,8 @@ async fn apply_windows_update(asset_url: &str) -> Result<(), String> {
 
     let curl_status = tokio::process::Command::new("curl")
         .args(CURL_HTTPS_ONLY_ARGS)
-        .args(["-fSL", asset_url, "-o", installer_path.to_str().unwrap()])
+        .args(["-fSL", asset_url, "-o"])
+        .arg(&installer_path)
         .status()
         .await
         .map_err(|e| format!("다운로드 명령(curl) 실행 실패: {e}"))?;
@@ -545,7 +547,8 @@ async fn apply_linux_update(asset_url: &str) -> Result<(), String> {
 
         let curl_status = tokio::process::Command::new("curl")
             .args(CURL_HTTPS_ONLY_ARGS)
-            .args(["-fSL", asset_url, "-o", new_appimage.to_str().unwrap()])
+            .args(["-fSL", asset_url, "-o"])
+            .arg(&new_appimage)
             .status()
             .await
             .map_err(|e| format!("다운로드 명령(curl) 실행 실패: {e}"))?;
@@ -556,7 +559,8 @@ async fn apply_linux_update(asset_url: &str) -> Result<(), String> {
         }
 
         let chmod_status = tokio::process::Command::new("chmod")
-            .args(["+x", new_appimage.to_str().unwrap()])
+            .arg("+x")
+            .arg(&new_appimage)
             .status()
             .await
             .map_err(|e| format!("실행 권한 부여 실패: {e}"))?;
@@ -580,7 +584,7 @@ async fn apply_linux_update(asset_url: &str) -> Result<(), String> {
 
         let _ = tokio::fs::remove_dir_all(&temp_base).await;
 
-        tokio::process::Command::new(appimage.to_str().unwrap())
+        tokio::process::Command::new(&appimage)
             .spawn()
             .map_err(|e| format!("업데이트된 AppImage 실행 실패: {e}"))?;
 
