@@ -40,7 +40,7 @@ export const useDirectoryLoader = ({
   useEffect(() => {
     // 경로가 빠르게 연속 변경될 때 늦게 도착한 이전 요청이 최신 상태를 덮어쓰지 않게 한다.
     let cancelled = false;
-    let activePath = currentPath;
+    const activePath = currentPath;
 
     onLoadStart?.();
 

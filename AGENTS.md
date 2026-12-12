@@ -74,7 +74,7 @@
 | 변경 범위 | 개발 중·커밋 전 검사 |
 |---|---|
 | 문서만 변경 | 링크·경로·명령이 실제 파일·설정과 맞는지 확인, `git diff --check` |
-| 프런트엔드 | `npm run typecheck`, `npm run test -- <관련 테스트>`, `npm run build` |
+| 프런트엔드 | `npm run typecheck`, `npm run lint`, `npm run test -- <관련 테스트>`, `npm run build` |
 | Rust | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`, `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings`, `cargo test --manifest-path src-tauri/Cargo.toml <관련 테스트 필터>` |
 | 양쪽 또는 IPC | 각 영역의 검사와 `npm run verify:tauri-commands` |
 | 의존성·빌드·CI 설정 | 영향 받은 영역 검사와 해당 설정의 검증. 영향 범위가 넓으면 `npm run verify` |

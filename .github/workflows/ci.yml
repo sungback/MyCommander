@@ -53,6 +53,9 @@ jobs:
       - name: TypeScript 타입 체크
         run: npm run typecheck
 
+      - name: ESLint
+        run: npm run lint
+
       - name: 프론트엔드 테스트 실행
         run: npm run test
 
