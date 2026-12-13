@@ -60,7 +60,7 @@
 새 command는 다음 연결을 모두 완료합니다.
 
 1. `src-tauri/src/commands/`에 Rust 함수 작성
-2. `src-tauri/src/lib.rs`의 `invoke_handler!`에 등록
+2. `src-tauri/src/lib.rs`의 `tauri::generate_handler![]`에 등록
 3. `src-tauri/permissions/`에 command permission 추가
 4. `src-tauri/capabilities/`에서 해당 permission 포함 확인
 5. `src/hooks/tauriCommands/`의 타입·인자 변환·호출 및 `useFileSystem()` 연결 확인
@@ -95,7 +95,7 @@
 - pre-commit: `npm run typecheck`와 프런트엔드 **전체** `npm run test`
 - pre-push: `npm run verify`
 
-현재 pre-commit은 변경 파일 종류를 구분하지 않아 위의 최소 검사보다 넓게 실행됩니다. 이 문서 정리에서는 훅을 변경하지 않았습니다. 훅 변경은 별도 작업으로 다루며, 검사를 피하려고 임의로 훅을 끄지 않습니다.
+현재 pre-commit은 변경 파일 종류를 구분하지 않아 위의 최소 검사보다 넓게 실행됩니다. 훅 변경은 별도 작업으로 다루며, 검사를 피하려고 임의로 훅을 끄지 않습니다.
 
 ## 커밋과 릴리즈
 
