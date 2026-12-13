@@ -18,7 +18,10 @@ pub(crate) fn collect_copy_conflicts(
             .ok_or_else(|| format!("Invalid path: {source}"))?;
         let destination =
             resolve_copy_conflict_destination(target, target_path, file_name, multiple_sources);
-        if destination.exists() || !seen_destinations.insert(destination) {
+        if destination.exists()
+            || destination.is_symlink()
+            || !seen_destinations.insert(destination)
+        {
             let conflict_name = file_name.to_string_lossy().to_string();
             if seen_conflict_names.insert(conflict_name.clone()) {
                 conflicts.push(conflict_name);

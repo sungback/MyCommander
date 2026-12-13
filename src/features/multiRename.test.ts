@@ -111,4 +111,18 @@ describe("multiRename", () => {
 
     expect(preview.every((row) => row.error === "같은 이름이 둘 이상 생성됩니다.")).toBe(true);
   });
+
+  it("새 경로는 표시 경로가 아니라 접근 경로로 만든다", () => {
+    const session = buildMultiRenameSession("left", {
+      ...panelWith(["/private/tmp/a.txt"], 0),
+      currentPath: "/tmp",
+      resolvedPath: "/private/tmp",
+      files: [{ name: "a.txt", path: "/private/tmp/a.txt", kind: "file" as const }],
+    });
+    const rows = buildMultiRenamePreview(session, {
+      ...defaultMultiRenameOptions,
+      nameMask: "b",
+    });
+    expect(rows[0].newPath).toBe("/private/tmp/b.txt");
+  });
 });

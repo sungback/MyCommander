@@ -292,4 +292,15 @@ describe("panelRefresh", () => {
       "/shared/keep.txt",
     ]);
   });
+
+  it("does not restore an invalidated size while refreshing", () => {
+    const store = usePanelStore.getState();
+    store.setPath("left", "/a");
+    store.setFiles("left", [{ name: "b", path: "/a/b", kind: "directory" }]);
+    usePanelStore.getState().updateEntrySize("left", "/a/b", 100);
+
+    refreshPanelsForDirectories(["/a/b"]);
+
+    expect(usePanelStore.getState().leftPanel.files[0].size ?? null).toBeNull();
+  });
 });

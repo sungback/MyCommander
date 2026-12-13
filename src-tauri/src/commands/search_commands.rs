@@ -71,6 +71,10 @@ pub async fn search_files(
         max_results,
     });
     let re = build_search_regex(&raw_query, &config);
+    // 컴파일에 실패한 정규식을 "결과 없음"으로 보이게 하지 않는다.
+    if config.use_regex && re.is_none() {
+        return Err(format!("Invalid regular expression: {raw_query}"));
+    }
     let wildcard_patterns = build_wildcard_patterns(&config);
 
     tokio::task::spawn_blocking(move || {

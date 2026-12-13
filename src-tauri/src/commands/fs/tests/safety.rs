@@ -254,3 +254,82 @@ async fn overwrite_refuses_a_folder_that_contains_the_source() {
     assert_eq!(fs::read_to_string(dir.join("x/x/x/f")).unwrap(), "inner");
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn overwrite_copy_does_not_write_through_destination_folder_links() {
+    // 대상의 하위 폴더 링크와, 대상 폴더 자체가 링크인 경우를 모두 확인한다.
+    for link_path in ["out/x/sub", "out/x"] {
+        let dir = create_test_dir("copy_through_link");
+        fs::create_dir_all(dir.join("src/x/sub")).unwrap();
+        fs::write(dir.join("src/x/sub/a.txt"), "new").unwrap();
+        let link = dir.join(link_path);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        let outside = dir.join("outside");
+        fs::create_dir_all(outside.join("sub")).unwrap();
+        let precious = if link_path == "out/x" {
+            outside.join("sub/a.txt")
+        } else {
+            outside.join("a.txt")
+        };
+        fs::write(&precious, "keep").unwrap();
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+
+        let result = copy_files_with_cancel_and_progress(
+            vec![text(&dir.join("src/x"))],
+            text(&dir.join("out")),
+            None,
+            Some(true),
+            None,
+            |_| {},
+        )
+        .await;
+
+        assert!(result.is_err(), "{link_path}: {result:?}");
+        assert_eq!(
+            fs::read_to_string(&precious).unwrap(),
+            "keep",
+            "{link_path}"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn broken_link_at_destination_is_reported_and_kept() {
+    let dir = create_test_dir("broken_link_destination");
+    fs::create_dir_all(dir.join("src/x")).unwrap();
+    fs::write(dir.join("src/x/a.txt"), "new").unwrap();
+    fs::create_dir_all(dir.join("out")).unwrap();
+    let link = dir.join("out/x");
+    std::os::unix::fs::symlink(dir.join("nowhere"), &link).unwrap();
+    let sources = vec![text(&dir.join("src/x"))];
+
+    let copied = copy_files_with_cancel_and_progress(
+        sources.clone(),
+        text(&dir.join("out")),
+        None,
+        Some(false),
+        None,
+        |_| {},
+    )
+    .await;
+    assert!(copied.is_err(), "{copied:?}");
+    assert!(fs::symlink_metadata(&link).is_ok());
+
+    let moved = move_files_with_cancel_and_progress(
+        sources,
+        text(&dir.join("out")),
+        Some(false),
+        None,
+        |_| {},
+    )
+    .await;
+    assert!(moved.is_err(), "{moved:?}");
+    assert!(fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    fs::remove_dir_all(dir).unwrap();
+}

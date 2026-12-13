@@ -92,7 +92,7 @@ describe('SearchPreviewDialogs operations', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("Copy target has conflicting item name(s): notes.txt")
+        screen.getByText("Target has conflicting item name(s): notes.txt")
       ).toBeInTheDocument();
     });
     expect(mockCopyFiles).not.toHaveBeenCalled();
@@ -223,5 +223,21 @@ describe('SearchPreviewDialogs operations', () => {
       expect(screen.getByText("move failed")).toBeInTheDocument();
     });
     expect(screen.getByDisplayValue("/target")).toBeInTheDocument();
+  });
+
+  it("stops before moving when a name already exists in the target", async () => {
+    mockCheckCopyConflicts.mockResolvedValue(["notes.txt"]);
+    await renderSearchResults([notesResult], "/home/user/notes.txt");
+    chooseFirstResult();
+    fireEvent.click(screen.getByRole("button", { name: "Move Selected" }));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("/target")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/conflicting item name/)).toBeInTheDocument();
+    });
+    expect(mockMoveFiles).not.toHaveBeenCalled();
   });
 });

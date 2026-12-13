@@ -54,11 +54,18 @@ export const SyncDialog: React.FC = () => {
   const actionableItemCount = syncItems.filter((item) => item.direction !== "skip").length;
 
   return (
-    <Dialog.Root open={openDialog === "sync"} onOpenChange={(open) => !open && closeDialog()}>
+    <Dialog.Root open={openDialog === "sync"} onOpenChange={(open) => {
+      // 실행 중에 닫으면 실패를 알릴 곳이 없어지므로 끝날 때까지 열어 둔다.
+      if (!open && stage !== "executing" && !executing) closeDialog();
+    }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/50 z-40 backdrop-blur-sm" />
         <Dialog.Content
           aria-busy={isBusy}
+          onEscapeKeyDown={(event) => {
+            // 전역 단축키 처리기도 닫지 않도록 기본 동작 취소로 알린다.
+            if (stage === "executing" || executing) event.preventDefault();
+          }}
           className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-bg-panel border border-border-color rounded shadow-xl w-[700px] max-h-[80vh] z-50 p-4 focus:outline-none text-text-primary flex flex-col"
         >
           <Dialog.Title className="text-sm font-bold border-b border-border-color pb-2 mb-4">

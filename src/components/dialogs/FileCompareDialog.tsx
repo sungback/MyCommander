@@ -54,6 +54,7 @@ const CompareRowView: React.FC<{ row: CompareRow }> = ({ row }) => {
 
 const HASH_REASON_TEXT = {
   binary: "바이너리 파일이라 줄 단위 비교를 할 수 없습니다. SHA-256으로 같은지만 확인했습니다.",
+  encoding: "UTF-8이 아닌 문자가 있어 줄 단위 비교를 믿을 수 없습니다. SHA-256으로 같은지만 확인했습니다.",
   unreadable: "텍스트로 읽지 못해 SHA-256으로 같은지만 확인했습니다.",
 } as const;
 

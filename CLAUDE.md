@@ -59,6 +59,9 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
   - **읽지 못한 경로:** 비교에서 읽지 못한 경로(깨진 링크, 권한 없음)는 [sync_commands.rs](src-tauri/src/commands/sync_commands.rs)가 양쪽 결과에서 빼고 `skipped`로 알립니다. 그 항목을 품은 한쪽 전용 폴더는 통째 복사 대신 읽을 수 있는 하위 항목을 개별로 보여줍니다. 한쪽만 있는 것으로 보여 덮어쓰지 않게 하기 위해서입니다.
   - **대소문자·NFC/NFD:** 대소문자·NFC/NFD만 다른 이름은 파일시스템이 같은 항목으로 보면 한 행으로 짝짓고, 한쪽에만 있는 항목은 덮어쓰기 없이 복사합니다.
 
+- 앱 밖에서 끌어온 파일은 `dragDropEnabled` 때문에 DOM drop이 아니라 [useTauriFileDrop.ts](src/components/panel/drag/useTauriFileDrop.ts)의 Tauri 이벤트로 받습니다.
+- 대화상자가 Escape 닫기를 막으려면 `onEscapeKeyDown`에서 `preventDefault`합니다. 전역 처리기([keyboardShortcuts.ts](src/hooks/keyboardShortcuts.ts))는 처리된 Escape를 건너뜁니다.
+
 ### 파일 내용 비교
 
 - [fileCompare.ts](src/features/fileCompare.ts)가 대상 선택(`resolveCompareTargets`), 줄 단위 diff(Myers, 의존성 없음), 행 구성을 맡고 [FileCompareDialog](src/components/dialogs/FileCompareDialog.tsx)가 표시합니다. 파일은 새 Rust 명령 없이 `read_file_content`(5MB 상한, 민감 경로 차단)로 읽고, 바이너리·큰 파일은 `compute_checksums`(SHA-256)로 대신 비교합니다. 이 읽기 경로의 제한을 우회하지 않습니다.

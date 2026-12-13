@@ -1,5 +1,6 @@
 // 패널 탭 추가·전환·닫기와 양쪽 패널 위치 교환을 하는 순수 함수 모음.
 import type { PanelId, PanelState, ViewMode } from "../types/file";
+import { setPanelPath } from "./panelStoreNavigation";
 import { coalescePanelPath } from "../utils/path";
 import {
   cloneTabState,
@@ -90,22 +91,15 @@ export const swapPanelLocations = (
   const now = Date.now();
 
   return {
-    leftPanel: updateActiveTab(leftPanel, (tab) => ({
+    // setPanelPath로 옮겨야 뒤로 가기 기록에 맞바꾼 폴더가 남는다.
+    leftPanel: updateActiveTab(setPanelPath(leftPanel, rightPath), (tab) => ({
       ...tab,
-      currentPath: rightPath,
       resolvedPath: rightResolvedPath,
-      cursorIndex: 0,
-      cursorEntry: undefined,
-      selectedItems: new Set<string>(),
       lastUpdated: now,
     })),
-    rightPanel: updateActiveTab(rightPanel, (tab) => ({
+    rightPanel: updateActiveTab(setPanelPath(rightPanel, leftPath), (tab) => ({
       ...tab,
-      currentPath: leftPath,
       resolvedPath: leftResolvedPath,
-      cursorIndex: 0,
-      cursorEntry: undefined,
-      selectedItems: new Set<string>(),
       lastUpdated: now + 1,
     })),
     panelViewModes: {

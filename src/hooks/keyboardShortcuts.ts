@@ -95,7 +95,8 @@ const closeOpenDialog = (event: KeyboardEvent, openDialog: DialogType) => {
     return false;
   }
 
-  if (event.key === "Escape") {
+  // 대화상자가 이미 처리한(닫기를 막았거나 직접 닫은) Escape는 다시 닫지 않는다.
+  if (event.key === "Escape" && !event.defaultPrevented) {
     event.preventDefault();
     useDialogStore.getState().closeDialog();
   }

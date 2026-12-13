@@ -99,7 +99,9 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
           errorMessage: null,
         });
 
-        if (!isSkipped || force) {
+        // 백그라운드 확인은 사용자가 열어 둔 다른 대화상자를 덮지 않는다.
+        const isBusy = silent && useDialogStore.getState().openDialog !== null;
+        if ((!isSkipped || force) && !isBusy) {
           useDialogStore.getState().setOpenDialog("update");
         }
       } else {

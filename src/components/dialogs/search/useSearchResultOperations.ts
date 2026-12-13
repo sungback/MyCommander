@@ -21,7 +21,7 @@ import {
 const formatCopyConflictError = (conflicts: string[]) => {
   const preview = conflicts.slice(0, 3).join(", ");
   const suffix = conflicts.length > 3 ? ` and ${conflicts.length - 3} more` : "";
-  return `Copy target has conflicting item name(s): ${preview}${suffix}`;
+  return `Target has conflicting item name(s): ${preview}${suffix}`;
 };
 
 interface UseSearchResultOperationsArgs {
@@ -131,13 +131,14 @@ export const useSearchResultOperations = ({
 
       const selectedPaths = selectedResults.map((result) => result.path);
 
+      // 덮어쓰지 않으므로 이름이 충돌하면 일부만 옮겨지기 전에 중단한다
+      const conflicts = await fs.checkCopyConflicts(selectedPaths, resolvedTarget);
+      if (conflicts.length > 0) {
+        setSearchOperationError(formatCopyConflictError(conflicts));
+        return;
+      }
+
       if (searchOperation === "copy") {
-        // 복사는 덮어쓰기를 하지 않고 이름 충돌 시 실행 전에 중단한다
-        const conflicts = await fs.checkCopyConflicts(selectedPaths, resolvedTarget);
-        if (conflicts.length > 0) {
-          setSearchOperationError(formatCopyConflictError(conflicts));
-          return;
-        }
 
         // 공간 부족 경고에서 사용자가 취소하면 작업하지 않는다
         if (!(await confirmTransferSpace(fs, selectedPaths, resolvedTarget, false))) {

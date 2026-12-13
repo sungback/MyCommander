@@ -1,6 +1,6 @@
 // 일괄 이름 변경: 마스크([N] 이름, [E] 확장자, [C] 카운터)·찾기/바꾸기·대소문자로 미리보기를 만들고 충돌을 검사한다.
 import { FileEntry, FileType, PanelState } from "../types/file";
-import { joinPath } from "../utils/path";
+import { getPathDirectoryName, joinPath } from "../utils/path";
 import { getCursorEntry } from "../store/cursorEntry";
 
 export type PanelId = "left" | "right";
@@ -195,7 +195,8 @@ export const buildMultiRenamePreview = (
 
     return {
       oldPath: item.path,
-      newPath: joinPath(session.directoryPath, newName),
+      // directoryPath는 화면 표시용이다. 새 경로는 항목의 접근 경로에서 만든다.
+      newPath: joinPath(getPathDirectoryName(item.path), newName),
       oldName: item.name,
       newName,
       changed: item.name !== newName,

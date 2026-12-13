@@ -176,7 +176,10 @@ fn copy_path_into_dir(
     // 같은 폴더로의 복사는 원본을 덮어쓰게 되므로 keep_both와 무관하게 새 이름을 만든다.
     let same_folder = source.parent().map(|p| p == target_dir).unwrap_or(false);
 
-    let destination = if same_folder || (keep_both && target_dir.join(file_name).exists()) {
+    let destination = if same_folder
+        || (keep_both
+            && (target_dir.join(file_name).exists() || target_dir.join(file_name).is_symlink()))
+    {
         make_copy_name(source, target_dir)
     } else {
         target_dir.join(file_name)

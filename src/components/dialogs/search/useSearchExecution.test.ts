@@ -147,4 +147,44 @@ describe("useSearchExecution", () => {
     expect(result.current.searchProgress).toBe("");
     expect(clearSearchSelection).toHaveBeenCalledTimes(1);
   });
+
+  it("drops events from a search that was replaced or closed", async () => {
+    const handlers: Array<(event: SearchEvent) => void> = [];
+    const searchFiles = vi.fn(
+      async (
+        _startPath: string,
+        _options: unknown,
+        onEvent: (event: SearchEvent) => void
+      ) => {
+        handlers.push(onEvent);
+      }
+    );
+    const { result } = renderHook(() =>
+      useSearchExecution({ activePanel: panel, fs: createFs(searchFiles) })
+    );
+    const batch = (name: string): SearchEvent => ({
+      type: "ResultBatch",
+      payload: [{ name, path: `/resolved/search/${name}`, size: 1, is_dir: false }],
+    });
+    const names = () => result.current.searchResults.map((item) => item.name);
+
+    act(() => result.current.updateSearchOption("query", "old"));
+    await act(() => result.current.handleSearch());
+    act(() => result.current.updateSearchOption("query", "new"));
+    await act(() => result.current.handleSearch());
+    act(() => {
+      handlers[0](batch("old.txt"));
+      handlers[0]({ type: "Finished", payload: { total_matches: 1 } });
+      handlers[1](batch("new.txt"));
+    });
+
+    expect(names()).toEqual(["new.txt"]);
+    expect(result.current.isSearching).toBe(true);
+
+    act(() => result.current.resetSearchExecution());
+    act(() => handlers[1](batch("late.txt")));
+
+    expect(names()).toEqual([]);
+    expect(result.current.isSearching).toBe(false);
+  });
 });

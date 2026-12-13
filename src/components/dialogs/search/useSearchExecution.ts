@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   getErrorMessage,
   type SearchResult,
@@ -35,7 +35,12 @@ export const useSearchExecution = ({
   const [searchProgress, setSearchProgress] = useState("");
   const [searchError, setSearchError] = useState<string | null>(null);
 
+  // 새 검색이나 초기화 뒤에 도착하는 이전 검색의 이벤트를 버리기 위한 번호
+  const searchRunRef = useRef(0);
+
   const resetSearchExecution = useCallback(() => {
+    searchRunRef.current += 1;
+    setIsSearching(false);
     setSearchOptions(createDefaultSearchOptions());
     setShowAdvancedOptions(false);
     setSearchError(null);
@@ -65,6 +70,7 @@ export const useSearchExecution = ({
     if (!query) return;
 
     // 새 검색 시작 시 이전 결과와 선택을 비운다
+    const run = (searchRunRef.current += 1);
     setIsSearching(true);
     setSearchResults([]);
     onSearchStart?.();
@@ -80,6 +86,7 @@ export const useSearchExecution = ({
           query,
         },
         (event) => {
+          if (run !== searchRunRef.current) return;
           // 결과는 배치 이벤트로 나눠 들어오므로 기존 목록 뒤에 이어 붙인다
           if (event.type === "ResultBatch") {
             setSearchResults((current) => [...current, ...event.payload]);
@@ -94,6 +101,7 @@ export const useSearchExecution = ({
       );
     } catch (error) {
       console.error(error);
+      if (run !== searchRunRef.current) return;
       setSearchError(getErrorMessage(error, "Search failed."));
       setIsSearching(false);
       setSearchProgress("");

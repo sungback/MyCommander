@@ -4,10 +4,17 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useDialogStore } from "../../../store/dialogStore";
 import { useFileSystem } from "../../../hooks/useFileSystem";
 import { useJobStore } from "../../../store/jobStore";
+import { showTransientToast } from "../../../store/toastStore";
 import { JobCenterSection } from "./JobCenterSection";
 import { JobDetailsPane } from "./JobDetailsPane";
 import type { JobCenterFilter, JobSortOrder } from "./jobCenterHelpers";
 import { shouldShowJobSection } from "./jobCenterHelpers";
+
+const reportJobError = (label: string, error: unknown) => {
+  console.error(label, error);
+  const reason = error instanceof Error ? error.message : String(error);
+  showTransientToast(`${label} ${reason}`, { tone: "error", durationMs: 4000 });
+};
 
 /** 작업 센터 대화상자. 필터·정렬·선택 상태는 대화상자 안에서만 유지한다. */
 export const JobCenterDialog: React.FC = () => {
@@ -49,7 +56,7 @@ export const JobCenterDialog: React.FC = () => {
           upsertJob(cancelledJob);
         })
         .catch((error) => {
-          console.error("Failed to cancel job:", error);
+          reportJobError("Failed to cancel job:", error);
         });
     },
     [cancelJob, upsertJob]
@@ -62,7 +69,7 @@ export const JobCenterDialog: React.FC = () => {
           upsertJob(retriedJob);
         })
         .catch((error) => {
-          console.error("Failed to retry job:", error);
+          reportJobError("Failed to retry job:", error);
         });
     },
     [retryJob, upsertJob]

@@ -412,4 +412,28 @@ describe("SyncDialog", () => {
 
     expect(mockCopyFiles).toHaveBeenCalledWith(["/left/docs"], "/right/docs", false, false);
   });
+
+  it("stays open on Escape while the sync is running", async () => {
+    mockCompareDirectories.mockResolvedValue([
+      {
+        relPath: "a.txt",
+        leftPath: "/left/a.txt",
+        rightPath: null,
+        leftKind: "file",
+        rightKind: null,
+        status: "LeftOnly",
+        direction: "toRight",
+      },
+    ]);
+    mockCopyFiles.mockReturnValue(new Promise(() => {}));
+    render(<SyncDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    fireEvent.click(await screen.findByRole("button", { name: /synchronize/i }));
+    await waitFor(() => expect(mockCopyFiles).toHaveBeenCalled());
+
+    // false는 기본 동작이 취소됐다는 뜻이다. 전역 단축키 처리기는 이 값으로 닫기를 건너뛴다.
+    expect(fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })).toBe(false);
+
+    expect(mockCloseDialog).not.toHaveBeenCalled();
+  });
 });

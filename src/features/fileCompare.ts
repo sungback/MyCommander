@@ -358,7 +358,7 @@ export type FileComparison =
   | { kind: "too-different" }
   | {
       kind: "hash";
-      reason: "binary";
+      reason: "binary" | "encoding";
       same: boolean;
       leftHash: string;
       rightHash: string;
@@ -373,6 +373,8 @@ export type FileComparison =
     };
 
 const NUL_CHAR = String.fromCharCode(0);
+// UTF-8이 아닌 바이트를 읽을 때 대신 들어가는 문자
+const REPLACEMENT_CHAR = String.fromCharCode(0xfffd);
 
 const compareByHash = async (
   deps: FileCompareDeps,
@@ -440,6 +442,13 @@ export const loadFileComparison = async (
 
   const { rows, stats } = buildCompareRows(ops);
   const identical = stats.added === 0 && stats.removed === 0 && stats.changed === 0;
+  // 서로 다른 바이트가 같은 대체 문자로 바뀌었을 수 있으므로 "같음"은 해시로 다시 확인한다.
+  if (identical && leftText.includes(REPLACEMENT_CHAR)) {
+    const hashes = await compareByHash(deps, leftPath, rightPath, jobId);
+    if (!hashes.same) {
+      return { kind: "hash", reason: "encoding", ...hashes };
+    }
+  }
   return {
     kind: "text",
     identical,

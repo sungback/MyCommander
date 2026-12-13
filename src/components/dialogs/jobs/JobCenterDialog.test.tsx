@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { JobCenterDialog } from "./JobCenterDialog";
 import { useDialogStore } from "../../../store/dialogStore";
 import { useJobStore } from "../../../store/jobStore";
+import { useToastStore } from "../../../store/toastStore";
 
 const {
   mockCancelJob,
@@ -256,5 +257,31 @@ describe("JobCenterDialog", () => {
     expect(screen.getByText("/dest")).toBeInTheDocument();
     expect(screen.getByText("Saved names")).toBeInTheDocument();
     expect(screen.getByText("a.txt")).toBeInTheDocument();
+  });
+
+  it("shows a toast when retry is rejected", async () => {
+    mockRetryJob.mockRejectedValue(new Error("retry refused"));
+    useDialogStore.getState().setOpenDialog("jobcenter");
+    useJobStore.getState().hydrateJobs([
+      {
+        id: "job-failed",
+        kind: "delete",
+        status: "failed",
+        createdAt: 2,
+        updatedAt: 2,
+        progress: { current: 1, total: 2, currentFile: "b.txt", unit: "items" },
+        error: "Disk full",
+        result: null,
+      },
+    ]);
+    render(<JobCenterDialog />);
+
+    act(() => screen.getByRole("button", { name: /retry/i }).click());
+
+    await waitFor(() => {
+      expect(
+        useToastStore.getState().toasts.some((toast) => toast.message.includes("retry refused"))
+      ).toBe(true);
+    });
   });
 });

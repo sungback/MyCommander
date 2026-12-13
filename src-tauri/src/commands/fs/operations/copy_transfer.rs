@@ -55,6 +55,14 @@ fn copy_path(
         }
     }
 
+    // 깨진 링크는 exists()가 false지만 항목은 있으므로, 덮어쓰기가 아니면 건드리지 않는다.
+    if !overwrite && destination.is_symlink() {
+        return Err(format!(
+            "Target path already exists: {}",
+            destination.display()
+        ));
+    }
+
     // 폴더를 가리키는 링크는 아직 지원하지 않으므로 명시적으로 거부한다.
     if source_link_metadata.file_type().is_symlink() && source_metadata.is_dir() {
         return Err(format!(
@@ -64,6 +72,9 @@ fn copy_path(
     }
 
     if source_metadata.is_dir() {
+        if overwrite {
+            reject_folder_link_destination(destination)?;
+        }
         let normalized_destination = normalize_target_path(destination)?;
         // 원본을 품은 상위 폴더에 덮어쓰면 읽고 있는 원본 안의 파일이 바뀔 수 있다.
         if overwrite
@@ -148,6 +159,9 @@ fn copy_directory_recursive(
         let destination_path = destination.join(relative_path);
 
         if entry.file_type().is_dir() {
+            if overwrite {
+                reject_folder_link_destination(&destination_path)?;
+            }
             if !destination_path.exists() {
                 created_directories.push((entry_path.to_path_buf(), destination_path.clone()));
             }
@@ -183,6 +197,17 @@ fn copy_directory_recursive(
         fs::set_permissions(to, permissions).map_err(|e| e.to_string())?;
     }
 
+    Ok(())
+}
+
+/// 덮어쓰기 복사가 대상의 폴더 링크를 지나 링크 너머에 쓰지 않도록 막는다. 이동과 같은 규칙이다.
+fn reject_folder_link_destination(destination: &Path) -> Result<(), String> {
+    if fs::symlink_metadata(destination).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        return Err(format!(
+            "Cannot overwrite a folder with a file or a file with a folder: {}",
+            destination.display()
+        ));
+    }
     Ok(())
 }
 

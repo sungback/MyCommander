@@ -18,6 +18,7 @@ import {
 import type { VisibleEntryRow } from "../fileListRows";
 import { useFileListDragActions } from "./useFileListDragActions";
 import { useExternalFileDrop } from "./useExternalFileDrop";
+import { useTauriFileDrop } from "./useTauriFileDrop";
 import { updateFileListDragHover } from "./fileListDragHover";
 import {
   EMPTY_FILE_LIST_DROP_UI_STATE,
@@ -243,6 +244,8 @@ export const useFileListDrag = ({
       nativeDragStarted: false,
     };
   };
+
+  useTauriFileDrop({ accessPath, panelId, handleDraggedCopy });
 
   const { handleDragEnter, handleDragOver, handleDragLeave, handleDrop } =
     useExternalFileDrop({

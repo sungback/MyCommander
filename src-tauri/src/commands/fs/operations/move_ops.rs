@@ -325,6 +325,14 @@ fn ensure_move_destination_valid(
         }
     }
 
+    // 깨진 링크는 exists()가 false지만, rename이 말없이 바꿔 버리므로 따로 막는다.
+    if !overwrite && destination.is_symlink() {
+        return Err(format!(
+            "Target path already exists: {}",
+            destination.display()
+        ));
+    }
+
     if source.is_dir() {
         let normalized_destination = normalize_target_path(destination)?;
         if normalized_destination.starts_with(&source_canonical) {

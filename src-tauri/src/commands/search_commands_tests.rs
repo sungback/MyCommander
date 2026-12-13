@@ -117,3 +117,26 @@ fn modified_filter_respects_range() {
     assert!(!matches_modified_range(Some(500), Some(1000), Some(2000)));
     assert!(!matches_modified_range(Some(2500), Some(1000), Some(2000)));
 }
+
+#[tokio::test]
+async fn invalid_regex_is_an_error_not_an_empty_result() {
+    let result = super::search_files(
+        std::env::temp_dir().to_string_lossy().into_owned(),
+        "(".to_string(),
+        true,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        tauri::ipc::Channel::new(|_| Ok(())),
+    )
+    .await;
+
+    assert!(result.is_err());
+}

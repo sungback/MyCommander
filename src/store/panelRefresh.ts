@@ -112,11 +112,11 @@ const applyDirectoryRefresh = (directories: string[], reason: PanelRefreshReason
     return;
   }
 
-  const state = usePanelStore.getState();
-  invalidateOrMarkStale(state, directories, reason);
+  invalidateOrMarkStale(usePanelStore.getState(), directories, reason);
 
   const now = Date.now();
-  updateTabsAcrossPanels(state, (tab) => {
+  // 무효화한 크기를 되살리지 않도록 상태를 다시 읽는다.
+  updateTabsAcrossPanels(usePanelStore.getState(), (tab) => {
     const tabPath = coalescePanelPath(tab.resolvedPath, tab.currentPath);
     const normalizedCurrentPath = getNormalizedPanelPath(tabPath);
 
@@ -164,11 +164,10 @@ const applyEntryPathRefresh = (paths: string[], reason: PanelRefreshReason) => {
     return;
   }
 
-  const state = usePanelStore.getState();
-  invalidateOrMarkStale(state, paths, reason);
+  invalidateOrMarkStale(usePanelStore.getState(), paths, reason);
 
   const now = Date.now();
-  updateTabsAcrossPanels(state, (tab) => {
+  updateTabsAcrossPanels(usePanelStore.getState(), (tab) => {
     const tabPath = coalescePanelPath(tab.resolvedPath, tab.currentPath);
 
     let nextLastUpdated = tab.lastUpdated;

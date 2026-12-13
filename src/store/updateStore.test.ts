@@ -222,4 +222,25 @@ describe("updateStore", () => {
     expect(useUpdateStore.getState().isUpdating).toBe(false);
     expect(useUpdateStore.getState().errorMessage).toBe("다운로드 실패");
   });
+
+  it("does not replace an open dialog on a silent check", async () => {
+    vi.spyOn(releaseClient, "fetchLatestRelease").mockResolvedValue({
+      version: "9.9.9",
+      releaseName: "v9.9.9",
+      releaseNotes: "",
+      publishedAt: "2026-10-03T12:00:00Z",
+      releaseUrl: "https://github.com/sungback/MyCommander/releases/tag/v9.9.9",
+      downloadUrl: null,
+      assetName: null,
+      selfUpdateUrl: null,
+      selfUpdateAssetName: null,
+      isNewer: true,
+    });
+    useDialogStore.getState().setOpenDialog("mkdir");
+
+    await useUpdateStore.getState().checkForUpdates({ silent: true });
+
+    expect(useDialogStore.getState().openDialog).toBe("mkdir");
+    expect(useUpdateStore.getState().status).toBe("available");
+  });
 });

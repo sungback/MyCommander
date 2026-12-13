@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getErrorMessage, useFileSystem } from "../../../hooks/useFileSystem";
 import type { PanelId, PanelState } from "../../../types/file";
 import type { SyncDirection, SyncItem, SyncSkippedEntry } from "../../../types/sync";
@@ -50,8 +50,12 @@ export const useSyncDialogState = ({
     total: 0,
   });
 
+  // 초기화 전에 시작한 비교의 늦은 결과를 버리기 위한 번호
+  const analysisRunRef = useRef(0);
+
   // 열릴 때(또는 패널 경로가 바뀔 때) 패널의 실제 접근 경로로 입력과 이전 결과를 초기화
   useEffect(() => {
+    analysisRunRef.current += 1;
     if (openDialog === "sync") {
       setLeftPath(getPanelAccessPath(leftPanel));
       setRightPath(getPanelAccessPath(rightPanel));
@@ -77,6 +81,7 @@ export const useSyncDialogState = ({
 
     setStage("analyzing");
     setError(null);
+    const run = (analysisRunRef.current += 1);
 
     try {
       const { items, skipped } = await fs.compareDirectories(
@@ -84,11 +89,13 @@ export const useSyncDialogState = ({
         rightPath,
         showHiddenFiles
       );
+      if (run !== analysisRunRef.current) return;
       setSyncItems(items);
       setSkippedEntries(skipped);
       setStage("results");
     } catch (error) {
       console.error(error);
+      if (run !== analysisRunRef.current) return;
       setError(getErrorMessage(error, "Failed to analyze directories."));
       setStage("paths");
     }

@@ -288,4 +288,17 @@ describe("loadFileComparison", () => {
     });
     expect(await loadFileComparison(deps, "/l", "/r", "job")).toEqual({ kind: "too-different" });
   });
+
+  it("손실 변환(대체 문자) 때문에 같아 보이는 파일은 해시로 다시 확인한다", async () => {
+    const result = await loadFileComparison(
+      {
+        readFileContent: vi.fn(async () => "caf" + String.fromCharCode(0xfffd)),
+        computeChecksums: vi.fn(async () => [hashResult("/l", "aa"), hashResult("/r", "bb")]),
+      },
+      "/l",
+      "/r",
+      "job"
+    );
+    expect(result).toMatchObject({ kind: "hash", reason: "encoding", same: false });
+  });
 });
