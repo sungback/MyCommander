@@ -4,6 +4,8 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 
 사용법은 [README.md](README.md)(영문)·[README-ko.md](README-ko.md)(한국어), 작업 규칙은 [AGENTS.md](AGENTS.md), 이어서 할 일은 `TASKS.md`(로컬 전용, 저장소에 커밋하지 않음)를 참고합니다.
 
+실행: Node.js 22에서 `npm ci` 후 `npm run tauri dev`. `npm run dev`는 화면만 확인합니다.
+
 @AGENTS.md
 
 ## 설계 정책
@@ -52,7 +54,10 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - 이전에 읽은 Zustand 객체로 최신 상태를 덮어쓰지 않도록 주의합니다. 중간에 동기 action을 호출한 뒤 오래된 snapshot을 저장하는 패턴을 피합니다.
 - 커서 대상은 `files[cursorIndex]`로 읽지 않습니다. `cursorIndex`는 화면 행(필터·펼친 하위 포함) 기준이므로 [cursorEntry.ts](src/store/cursorEntry.ts)의 `getCursorEntry`를 사용합니다. 복사·이동은 중첩 선택을 합치고, 삭제 대상은 확인창을 열 때 고정합니다.
 - 패널 `files`에는 루트 항목만 있습니다. 확장된 하위 항목은 [fileEntryElement.ts](src/components/panel/fileEntryElement.ts)의 `data-entry-*` 정보와 [usePanelContextMenu.ts](src/components/panel/usePanelContextMenu.ts)의 처리 경로를 확인합니다.
-- [syncExecution.ts](src/features/syncExecution.ts)는 상대 경로를 유지해 대상 경로를 만들고, 폴더 전체 작업에 포함되는 자식 작업을 제외합니다. 파일·폴더가 엇갈린 항목(`isKindMismatch`)은 화면·일괄 방향 지정·실행에서 모두 제외합니다. 비교에서 읽지 못한 경로(깨진 링크, 권한 없음)는 [sync_commands.rs](src-tauri/src/commands/sync_commands.rs)가 양쪽 결과에서 빼고 `skipped`로 알립니다. 그 항목을 품은 한쪽 전용 폴더는 통째 복사 대신 읽을 수 있는 하위 항목을 개별로 보여줍니다. 한쪽만 있는 것으로 보여 덮어쓰지 않게 하기 위해서입니다. 대소문자·NFC/NFD만 다른 이름은 파일시스템이 같은 항목으로 보면 한 행으로 짝짓고, 한쪽에만 있는 항목은 덮어쓰기 없이 복사합니다. 종류가 엇갈린 항목의 하위 항목은 결과에서 뺍니다.
+- [syncExecution.ts](src/features/syncExecution.ts)는 상대 경로를 유지해 대상 경로를 만들고, 폴더 전체 작업에 포함되는 자식 작업을 제외합니다.
+  - **종류 불일치:** 파일·폴더가 엇갈린 항목(`isKindMismatch`)은 화면·일괄 방향 지정·실행에서 모두 제외합니다. 종류가 엇갈린 항목의 하위 항목은 결과에서 뺍니다.
+  - **읽지 못한 경로:** 비교에서 읽지 못한 경로(깨진 링크, 권한 없음)는 [sync_commands.rs](src-tauri/src/commands/sync_commands.rs)가 양쪽 결과에서 빼고 `skipped`로 알립니다. 그 항목을 품은 한쪽 전용 폴더는 통째 복사 대신 읽을 수 있는 하위 항목을 개별로 보여줍니다. 한쪽만 있는 것으로 보여 덮어쓰지 않게 하기 위해서입니다.
+  - **대소문자·NFC/NFD:** 대소문자·NFC/NFD만 다른 이름은 파일시스템이 같은 항목으로 보면 한 행으로 짝짓고, 한쪽에만 있는 항목은 덮어쓰기 없이 복사합니다.
 
 ### 파일 내용 비교
 
