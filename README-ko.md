@@ -57,6 +57,8 @@ npm run tauri dev
 
 파일 > 체크섬 생성…/확인…(CRC32·MD5·SHA-1·SHA-256, `.md5`·`.sha1`·`.sha256`·`.sfv`)도 Command Palette에서 쓸 수 있습니다.
 
+Command Palette의 Find Duplicate Files...는 활성 패널 폴더(하위 폴더 포함)에서 내용이 같은 파일을 찾습니다. 크기 → 앞 64KB → 전체 SHA-256 순서로 후보를 좁혀 중복일 가능성이 있는 파일만 끝까지 읽습니다. 빈 파일, 1KB 미만 파일(기준 변경 가능), 심볼릭 링크, 하드링크, 다른 볼륨, 숨김 파일(선택), 클라우드 폴더(CloudStorage·iCloud)는 건너뜁니다. 표시한 파일은 휴지통으로만 보낼 수 있고(영구 삭제 없음), 각 그룹에서 최소 한 파일은 항상 남습니다.
+
 Command Palette의 Compare File Contents는 양쪽 패널의 커서 파일(또는 활성 패널에서 고른 파일 두 개)의 내용을 줄 단위로 나란히 비교합니다. 읽기 전용이며 줄바꿈 형식(CRLF/LF) 차이는 무시하고, 같은 줄은 변경 앞뒤 3줄만 남기고 접습니다. 5MB를 넘거나 바이너리인 파일은 SHA-256으로 같은지만 확인하고, 줄 단위 차이가 너무 많으면 비교를 생략합니다.
 
 파일 정보 대화상자의 Edit Attributes(또는 Command Palette의 Edit File Attributes)에서 선택한 항목의 수정 시간과 읽기 전용 표시를 바꿀 수 있습니다. 항목 자체만 바꾸며 폴더 안으로 전파하지 않고, 폴더의 수정 시간 변경은 macOS·Linux에서만 됩니다. 심볼릭 링크는 바꿀 수 없습니다.

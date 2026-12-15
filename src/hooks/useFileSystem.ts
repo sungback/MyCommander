@@ -1,5 +1,6 @@
 import { archiveCommands } from "./tauriCommands/archiveCommands";
 import { checksumCommands } from "./tauriCommands/checksumCommands";
+import { duplicateCommands } from "./tauriCommands/duplicateCommands";
 import { fileCommands } from "./tauriCommands/fileCommands";
 import { gitCommands } from "./tauriCommands/gitCommands";
 import { jobCommands } from "./tauriCommands/jobCommands";
@@ -23,6 +24,7 @@ const fileSystem = {
   ...jobCommands,
   ...archiveCommands,
   ...checksumCommands,
+  ...duplicateCommands,
   ...searchCommands,
   ...syncCommands,
   ...gitCommands,

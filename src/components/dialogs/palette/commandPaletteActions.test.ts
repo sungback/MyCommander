@@ -63,6 +63,7 @@ const commandActions = {
   invertSelection: vi.fn(),
   runSelectionCommand: vi.fn(),
   openChecksum: vi.fn(),
+  openDuplicateFinder: vi.fn(),
   pasteFromClipboard: vi.fn(),
   swapPanels: vi.fn(),
   syncOtherPanel: vi.fn(),
@@ -326,6 +327,8 @@ describe("commandPaletteActions", () => {
     expect(commandActions.openChecksum).toHaveBeenCalledWith("generate");
     items.find((item) => item.id === "checksum-verify")?.run();
     expect(commandActions.openChecksum).toHaveBeenCalledWith("verify");
+    items.find((item) => item.id === "find-duplicates")?.run();
+    expect(commandActions.openDuplicateFinder).toHaveBeenCalled();
 
     const sameExtension = items.find((item) => item.id === "select-same-extension");
     const copyNames = items.find((item) => item.id === "copy-selected-names");

@@ -29,6 +29,7 @@ export type DialogType =
   | "update"
   | "wildcardSelect"
   | "checksum"
+  | "duplicates"
   | "fileCompare"
   | null;
 
@@ -62,6 +63,7 @@ export interface DialogState {
   setOpenDialog: (dialog: DialogType) => void;
   openWildcardDialog: (mode?: WildcardSelectMode) => void;
   openChecksumDialog: (mode: ChecksumDialogMode) => void;
+  openDuplicatesDialog: () => void;
   openRenameDialog: (target: DialogTarget) => void;
   openInfoDialog: (target: DialogTarget) => void;
   openAttributesDialog: (target: DialogTarget) => void;
@@ -117,6 +119,14 @@ export const useDialogStore = create<DialogState>((set) => ({
     set({
       openDialog: "checksum",
       checksumMode,
+      dialogTarget: null,
+      dragCopyRequest: null,
+      multiRenameSession: null,
+      isPasteMode: false,
+    }),
+  openDuplicatesDialog: () =>
+    set({
+      openDialog: "duplicates",
       dialogTarget: null,
       dragCopyRequest: null,
       multiRenameSession: null,

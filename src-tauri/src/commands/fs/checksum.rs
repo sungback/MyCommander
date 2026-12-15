@@ -108,7 +108,7 @@ impl Hasher {
     }
 }
 
-fn to_hex(bytes: &[u8]) -> String {
+pub(crate) fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -119,13 +119,13 @@ fn cancel_registry() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
 }
 
 // 등록된 job_id를 Drop에서 항상 해제한다. 오류나 취소로 일찍 끝나도 같은 job_id를 다시 쓸 수 있다.
-struct CancelGuard {
+pub(crate) struct CancelGuard {
     job_id: String,
-    flag: Arc<AtomicBool>,
+    pub(crate) flag: Arc<AtomicBool>,
 }
 
 impl CancelGuard {
-    fn register(job_id: &str) -> Result<Self, String> {
+    pub(crate) fn register(job_id: &str) -> Result<Self, String> {
         let mut registry = cancel_registry()
             .lock()
             .map_err(|_| "Checksum state is unavailable.".to_string())?;
@@ -399,10 +399,15 @@ pub async fn compute_checksums(
 /// 실행 중인 작업에 취소를 요청한다. 이미 끝났거나 없는 job_id는 오류 없이 무시한다.
 #[tauri::command(rename_all = "snake_case")]
 pub fn cancel_checksum(job_id: String) -> Result<(), String> {
+    request_cancel(&job_id)
+}
+
+/// job_id로 등록된 작업에 취소를 표시한다. 체크섬과 중복 파일 찾기가 함께 쓴다.
+pub(crate) fn request_cancel(job_id: &str) -> Result<(), String> {
     let registry = cancel_registry()
         .lock()
         .map_err(|_| "Checksum state is unavailable.".to_string())?;
-    if let Some(flag) = registry.get(&job_id) {
+    if let Some(flag) = registry.get(job_id) {
         flag.store(true, Ordering::Relaxed);
     }
     Ok(())

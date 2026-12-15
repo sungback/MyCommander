@@ -273,6 +273,10 @@ export const useCommandPaletteActions = (
         closeDialog();
         useDialogStore.getState().openChecksumDialog(mode);
       },
+      openDuplicateFinder: () => {
+        closeDialog();
+        useDialogStore.getState().openDuplicatesDialog();
+      },
       runSelectionCommand: (id) => {
         closeDialog();
         return runSelectionCommand(id);

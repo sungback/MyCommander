@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cancel-find-duplicates"
+description = "Enables the cancel_find_duplicates command without any pre-configured scope."
+commands.allow = ["cancel_find_duplicates"]
+
+[[permission]]
+identifier = "deny-cancel-find-duplicates"
+description = "Denies the cancel_find_duplicates command without any pre-configured scope."
+commands.deny = ["cancel_find_duplicates"]

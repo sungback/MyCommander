@@ -77,6 +77,8 @@ pub fn run() {
             commands::fs::checksum::compute_checksums,
             commands::fs::checksum::cancel_checksum,
             commands::fs::checksum::verify_checksum_file,
+            commands::fs::duplicates::find_duplicate_files,
+            commands::fs::duplicates::cancel_find_duplicates,
             commands::fs::metadata::read_file_content,
             commands::fs::metadata::read_file_binary,
             commands::fs::metadata::preview_sqlite_database,

@@ -57,6 +57,8 @@ To check the UI in a browser only, use `npm run dev`. The default address is `ht
 
 Checksums can also be used from the File > 체크섬 생성… / 체크섬 확인… menu (Generate Checksums… / Verify Checksums…; CRC32, MD5, SHA-1, SHA-256, `.md5`, `.sha1`, `.sha256`, `.sfv`) and from the Command Palette.
 
+Find Duplicate Files... in the Command Palette searches the active panel's folder (including subfolders) for files with identical content. It narrows candidates by size, then by the first 64 KB, then by a full SHA-256, so only likely duplicates are read completely. Empty files, files under 1 KB (adjustable), symlinks, hard links, other volumes, hidden files (optional) and cloud folders (CloudStorage, iCloud) are skipped. Marked files can only be moved to the Trash (never deleted permanently), and at least one file of every group always stays.
+
 Compare File Contents in the Command Palette compares the contents of the cursor files in the two panels (or of two files picked in the active panel) side by side, line by line. It is read-only, ignores line ending differences (CRLF/LF), and collapses unchanged lines so that only three lines before and after each change remain. Files over 5 MB or binary files are only checked for equality with SHA-256, and the comparison is skipped when there are too many line-level differences.
 
 Edit Attributes in the File Info dialog (or Edit File Attributes in the Command Palette) changes the modified time and the read-only flag of the selected item. It changes only the item itself and does not propagate into the folder, and changing a folder's modified time works only on macOS and Linux. Symbolic links cannot be changed.

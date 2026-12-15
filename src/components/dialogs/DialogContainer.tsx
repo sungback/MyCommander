@@ -16,6 +16,7 @@ import { TextInputOperationDialog } from "./TextInputOperationDialog";
 import { UpdateDialog } from "./UpdateDialog";
 import { WildcardSelectDialog } from "./WildcardSelectDialog";
 import { ChecksumDialog } from "./ChecksumDialog";
+import { DuplicateFinderDialog } from "./duplicates/DuplicateFinderDialog";
 import { FileCompareDialog } from "./FileCompareDialog";
 import { showTransientStatusMessage } from "../../hooks/useAppCommands";
 import {
@@ -360,6 +361,7 @@ export const DialogContainer: React.FC = () => {
       />
 
       <ChecksumDialog />
+      <DuplicateFinderDialog />
       <FileCompareDialog />
 
       <QuickPreviewDialog />

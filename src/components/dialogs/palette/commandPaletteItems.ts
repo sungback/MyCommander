@@ -437,6 +437,13 @@ export const buildCommandPaletteItems = ({
       run: () => actions.openChecksum("verify"),
     },
     {
+      id: "find-duplicates",
+      title: "Find Duplicate Files...",
+      subtitle: activePanelLabel,
+      keywords: ["duplicate", "duplicates", "same files", "dedupe", "clean up", "hash"],
+      run: actions.openDuplicateFinder,
+    },
+    {
       id: "settings",
       title: "Open Settings",
       subtitle: "Preferences",

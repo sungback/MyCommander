@@ -1,5 +1,6 @@
 pub(crate) mod archive;
 pub(crate) mod checksum;
+pub(crate) mod duplicates;
 pub(crate) mod metadata;
 pub(crate) mod operations;
 pub(crate) mod shared;

@@ -58,6 +58,7 @@ export interface CommandPaletteActions {
   openWildcardSelect: (mode?: "select" | "unselect") => void;
   invertSelection: () => void;
   openChecksum: (mode: "generate" | "verify") => void;
+  openDuplicateFinder: () => void;
   runSelectionCommand: (id: SelectionCommandId) => void | Promise<void>;
   pasteFromClipboard: () => void;
   swapPanels: () => void;

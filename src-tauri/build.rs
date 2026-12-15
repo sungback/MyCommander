@@ -40,6 +40,8 @@ fn main() {
         "compute_checksums",
         "cancel_checksum",
         "verify_checksum_file",
+        "find_duplicate_files",
+        "cancel_find_duplicates",
         "read_file_content",
         "read_file_binary",
         "preview_sqlite_database",

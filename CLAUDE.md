@@ -66,6 +66,11 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 
 - [fileCompare.ts](src/features/fileCompare.ts)가 대상 선택(`resolveCompareTargets`), 줄 단위 diff(Myers, 의존성 없음), 행 구성을 맡고 [FileCompareDialog](src/components/dialogs/FileCompareDialog.tsx)가 표시합니다. 파일은 새 Rust 명령 없이 `read_file_content`(5MB 상한, 민감 경로 차단)로 읽고, 바이너리·큰 파일은 `compute_checksums`(SHA-256)로 대신 비교합니다. 이 읽기 경로의 제한을 우회하지 않습니다.
 
+### 중복 파일 찾기
+
+- [duplicates.rs](src-tauri/src/commands/fs/duplicates.rs)가 크기 → 앞 64KB 해시 → 전체 SHA-256 순서로 후보를 좁히는 읽기 전용 명령입니다. 취소·job_id 등록은 체크섬의 `CancelGuard`·`request_cancel`을 공유합니다. 심볼릭 링크·다른 볼륨·CloudStorage/iCloud 폴더는 따라가지 않고, unix에서는 하드링크를 한 파일로 취급합니다.
+- [DuplicateFinderDialog](src/components/dialogs/duplicates/DuplicateFinderDialog.tsx)는 삭제를 새로 구현하지 않고 기존 휴지통 삭제 작업(`submitJob`, `permanent: false`)만 씁니다. 영구 삭제를 추가하지 않습니다. 그룹마다 최소 한 파일을 남기는 규칙은 [duplicateSelection.ts](src/features/duplicateSelection.ts)에 있고, UI 차단과 별도로 삭제 경로 계산에서도 한 번 더 지킵니다.
+
 ### 영속화와 복구
 
 - 설정, 패널, 크기 캐시 등 상태를 바꿀 때는 해당 store의 저장 형식·복원·이전 버전 데이터 처리도 확인합니다.

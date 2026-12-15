@@ -52,6 +52,8 @@
     "allow-compute-checksums",
     "allow-cancel-checksum",
     "allow-verify-checksum-file",
+    "allow-find-duplicate-files",
+    "allow-cancel-find-duplicates",
     "allow-read-file-content",
     "allow-read-file-binary",
     "allow-preview-sqlite-database",

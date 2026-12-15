@@ -62,6 +62,7 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
   search: Search,
   "compare-folders": ListChecks,
   "compare-files": Diff,
+  "find-duplicates": Copy,
   "sync-other-panel": PanelsLeftRight,
   "calculate-folder-sizes": ListChecks,
   "create-zip": Archive,
