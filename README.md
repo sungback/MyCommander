@@ -54,6 +54,17 @@ To check the UI in a browser only, use `npm run dev`. The default address is `ht
 | `/` | Filter in the current folder |
 | `Space` | Start or cancel the size calculation of the selected directories |
 | `Alt+Numpad +` / `Numpad /` | Select all items with the same extension / Restore the saved selection |
+| `Cmd/Ctrl+C` / `X` / `V` | Copy / Cut / Paste (clipboard) |
+| `Cmd/Ctrl+Z` | Undo the last rename or move |
+| `Cmd/Ctrl+Shift+C` | Copy the current path |
+| `Cmd/Ctrl+Shift+M` | Set the other panel to the current path |
+| `Cmd/Ctrl+Shift+S` / `D` / `I` | Select by pattern / Unselect by pattern / Invert selection |
+| `Cmd/Ctrl+U` | Swap the panels |
+| `Cmd/Ctrl+D` | Add the current folder to favorites |
+| `Cmd/Ctrl+I` | File information |
+| `Cmd/Ctrl+L` | Calculate folder sizes in both panels |
+| `Alt+←` / `Alt+→` | Back / Forward |
+| `Numpad +` / `Numpad -` / `Numpad *` | Select by pattern / Unselect by pattern / Invert selection |
 
 Checksums can also be used from the File > 체크섬 생성… / 체크섬 확인… menu (Generate Checksums… / Verify Checksums…; CRC32, MD5, SHA-1, SHA-256, `.md5`, `.sha1`, `.sha256`, `.sfv`) and from the Command Palette.
 
@@ -101,6 +112,8 @@ The checks required for each kind of change and the actual behavior of the Git h
 ## CI and the release cache
 
 [CI](.github/workflows/ci.yml) runs the Rust checks and tests separately from the frontend checks and build. The [install script](scripts/install-linux-tauri-deps.sh) installs the Linux dependencies with download time limits and retries against alternative mirrors, and its failure handling is checked offline with `bash scripts/test-install-linux-tauri-deps.sh`.
+
+[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml) runs Rust Clippy and tests on Windows and macOS for pushes to main and pull requests (lib tests only on Windows). It is not part of the release preflight. [E2E](.github/workflows/e2e.yml) drives the real app for pull requests that touch related files, or when started manually; run it locally with `npm run test:e2e`. It does not gate releases.
 
 [Prepare Release Cache](.github/workflows/release-cache.yml) only prepares a cache by precompiling the release dependencies of the three operating systems when Rust code, dependencies, or build settings land on main (it does not run for documentation-only changes and can be started manually from Actions). Releases reuse this cache through the shared [Rust setup](.github/actions/setup-release-rust/action.yml), and because GitHub limits cache sharing between tags, push the release tag after the corresponding run on main has succeeded when dependencies have changed.
 

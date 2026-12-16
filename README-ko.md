@@ -54,6 +54,17 @@ npm run tauri dev
 | `/` | 현재 폴더 필터 |
 | `Space` | 선택한 디렉터리 크기 계산 시작·취소 |
 | `Alt+Num+` / `Num /` | 같은 확장자 전체 선택 / 저장한 선택 복원 |
+| `Cmd/Ctrl+C` / `X` / `V` | 복사 / 잘라내기 / 붙여넣기(클립보드) |
+| `Cmd/Ctrl+Z` | 마지막 이름 변경·이동 되돌리기 |
+| `Cmd/Ctrl+Shift+C` | 현재 경로 복사 |
+| `Cmd/Ctrl+Shift+M` | 반대 패널을 현재 경로로 맞추기 |
+| `Cmd/Ctrl+Shift+S` / `D` / `I` | 패턴으로 선택 / 선택 해제 / 선택 반전 |
+| `Cmd/Ctrl+U` | 좌우 패널 교체 |
+| `Cmd/Ctrl+D` | 현재 폴더를 즐겨찾기에 추가 |
+| `Cmd/Ctrl+I` | 파일 정보 |
+| `Cmd/Ctrl+L` | 양쪽 패널의 폴더 크기 계산 |
+| `Alt+←` / `Alt+→` | 뒤로 / 앞으로 |
+| `Num +` / `Num -` / `Num *` | 패턴으로 선택 / 선택 해제 / 선택 반전 |
 
 파일 > 체크섬 생성…/확인…(CRC32·MD5·SHA-1·SHA-256, `.md5`·`.sha1`·`.sha256`·`.sfv`)도 Command Palette에서 쓸 수 있습니다.
 
@@ -101,6 +112,8 @@ PDF·PPTX 미리보기는 왼쪽 썸네일과 현재 페이지를 표시합니�
 ## CI와 릴리즈 캐시
 
 [CI](.github/workflows/ci.yml)는 Rust 검사·테스트와 프런트엔드 검사·빌드를 나눠 실행합니다. Linux 의존성은 [설치 스크립트](scripts/install-linux-tauri-deps.sh)가 다운로드 시간 제한과 대체 미러 재시도를 적용해 설치하며, 실패 처리는 `bash scripts/test-install-linux-tauri-deps.sh`로 오프라인 검사합니다.
+
+[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml)는 main push와 PR에서 Windows·macOS의 Rust Clippy와 테스트를 실행합니다(Windows는 lib 테스트만). 릴리즈 preflight에는 포함되지 않습니다. [E2E](.github/workflows/e2e.yml)는 관련 파일을 바꾼 PR이나 수동 실행에서 실제 앱을 띄워 확인하며, 로컬에서는 `npm run test:e2e`를 사용합니다. 릴리즈를 막는 조건은 아닙니다.
 
 [Prepare Release Cache](.github/workflows/release-cache.yml)는 Rust 코드·의존성·빌드 설정을 main에 올릴 때 세 운영체제의 릴리즈 의존성을 미리 컴파일해 캐시만 준비합니다(문서만 바꾸면 실행하지 않음, Actions에서 수동 실행 가능). 릴리즈는 [공통 Rust 설정](.github/actions/setup-release-rust/action.yml)으로 이 캐시를 재사용하며, GitHub가 태그 간 캐시 공유를 제한하므로 새 의존성이 있으면 해당 main 실행이 성공한 뒤 릴리즈 태그를 푸시합니다.
 
