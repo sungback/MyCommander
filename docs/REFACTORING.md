@@ -8,7 +8,7 @@
 - **기능 변경 없는 구조 개선:** 리팩토링은 기존 동작을 바꾸지 않으면서 가독성, 유지보수성, 테스트 용이성을 높이는 작업입니다.
 - **점진적 적용 (Boy Scout Rule):** 대규모 리팩토링을 한 번에 진행하기보다, 기능 추가나 버그 수정으로 해당 영역을 건드릴 때 관련된 구조를 함께 개선합니다.
 - **테스트 커버리지 선행:** 리팩토링 대상 코드의 동작을 보장하는 테스트가 있는지 확인하고, 부족하다면 테스트 보강을 먼저 진행합니다.
-- **AGENTS.md 절차 준수:** `Plan → Modify → Verify → Fix → Re-verify → Report → Commit` 작업 흐름을 엄격히 따릅니다.
+- **AGENTS.md 절차 준수:** 수정 범위·검증·커밋은 [`AGENTS.md`](../AGENTS.md)를 따릅니다.
 
 ## 2. 리팩토링 트리거 기준 (When to Refactor)
 
@@ -51,7 +51,11 @@
 
 새 다이얼로그가 위 그룹에 자연스럽게 속하지 않으면 루트에 두되, 같은 주제의 파일이 3개 이상으로 늘어날 때 하위 디렉터리 생성을 검토합니다.
 
-### 3.2. Rust Backend (`src-tauri/src/`)
+### 3.2. Frontend (`src/store/`)
+
+`store/`는 하위 디렉터리 없이 파일명 접두어로 묶습니다. 패널 상태는 `panelStore*.ts`에 역할별(action·reducer·type·persistence)로 나눠 두고, 다른 Zustand store는 `*Store.ts`, 그 밖의 보조 로직(`cursorEntry.ts`, `panelRefresh.ts`, `panelWatch.ts` 등)은 역할이 드러나는 이름을 씁니다. 테스트를 제외한 파일이 20개를 넘었으므로(2026-12-16 기준 38개), `panelStore*` 묶음을 크게 고칠 때 하위 디렉터리 그룹화를 검토합니다.
+
+### 3.3. Rust Backend (`src-tauri/src/`)
 
 Rust 백엔드는 현재 `fs/`, `system/`, `jobs/` 등으로 모듈화가 잘 되어 있습니다. 다음 원칙을 유지합니다:
 - 각 모듈은 `mod.rs`를 통해 API 경계를 명확히 정의합니다.
@@ -77,7 +81,7 @@ Rust 백엔드는 현재 `fs/`, `system/`, `jobs/` 등으로 모듈화가 잘 �
 4. 변경 후 아래 명령을 통해 무결성을 검증합니다.
    - Frontend: `npm run verify:frontend`
    - Rust: `npm run verify:rust`
-5. 리뷰 및 커밋 진행. 커밋 메시지는 [`AGENTS.md`](../AGENTS.md)의 Lore Commit Protocol을 따릅니다.
+5. 리뷰 및 커밋 진행. 커밋 승인과 메시지는 [`AGENTS.md`](../AGENTS.md)의 ‘커밋과 릴리즈’를 따릅니다.
 
 ### 안티패턴 (금지 사항)
 - **기능 변경 믹스:** 리팩토링 커밋과 새로운 기능 추가/버그 수정을 한 커밋에 섞지 마세요.
@@ -85,8 +89,10 @@ Rust 백엔드는 현재 `fs/`, `system/`, `jobs/` 등으로 모듈화가 잘 �
 - **과도한 중첩 (Deep Nesting):** 디렉터리 구조를 분할할 때 3단계를 초과하는 깊은 폴더 트리를 만들지 마세요.
 - **불필요한 Barrel Export:** Circular Dependency를 유발할 수 있는 무분별한 `index.ts` 생성을 피하세요.
 
-## 6. 현재 리팩토링 백로그 (2026-11 기준)
+## 6. 현재 리팩토링 백로그 (2026-12-16 기준)
 
-- **P1 (높음):** `components/panel/size/useBackgroundDirSizes.ts` (411줄) - 컴포넌트 기능 개선 시 분할 우선 검토. `store/panelStoreFileActions.ts`의 크기 캐시 액션은 `panelStoreSizeActions.ts`(541줄)로 이미 분리됨
-- **P2 (보통):** `components/panel/`, `components/dialogs/` 초기 하위 디렉터리 그룹화는 완료. 신규 파일 추가 시 현행 그룹 경계를 유지하고, 루트에 다시 대량 누적되지 않도록 점검
-- **P3 (낮음):** 상태 바(`StatusBar.tsx`) 등 UI 컴포넌트 내부 렌더링 헬퍼 분리
+- **P1 (높음):** `components/panel/size/useBackgroundDirSizes.ts` (422줄) - 컴포넌트 기능 개선 시 분할 우선 검토. 패널 store의 크기 액션은 `panelStoreSizeActions.ts`(376줄)와 `panelStoreSizeCacheActions.ts`(183줄)로 이미 분리됨
+- **P1 (높음):** `hooks/keyboardShortcuts.ts` (495줄) - `handleModifiedShortcut` 함수가 약 190줄. 단축키를 고칠 때 분리 검토
+- **P2 (보통):** `src-tauri/src/commands/fs/checksum.rs` (583줄) - 해시 계산과 체크섬 파일 검증의 분리 검토. 취소 등록(`CancelGuard`·`request_cancel`)은 중복 파일 찾기와 공유함
+- **P2 (보통):** `src-tauri/src/commands/system/update.rs` (603줄) - OS별 분리 검토. 업데이트 보안 확인을 유지하고, Windows·Linux 코드는 해당 OS의 컴파일 검사가 필요함
+- **P2 (보통):** `components/panel/`, `components/dialogs/` 초기 하위 디렉터리 그룹화는 완료했으나 루트의 테스트 제외 파일이 각각 24개. 신규 파일은 현행 그룹 경계에 맞춰 둠
