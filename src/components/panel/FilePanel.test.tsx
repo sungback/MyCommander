@@ -233,10 +233,13 @@ describe('FilePanel', () => {
     expect(usePanelStore.getState().leftPanel.resolvedPath).toBe(
       "/Users/back/Library/CloudStorage/Dropbox"
     );
-    expect(usePanelStore.getState().leftPanel.files).toEqual([
-      resolvedEntries[0],
-      { ...resolvedEntries[1], size: 0, sizeStatus: "estimated" },
-    ]);
+    // 크기 갱신은 잠깐 모아 반영되므로 기다린다.
+    await waitFor(() => {
+      expect(usePanelStore.getState().leftPanel.files).toEqual([
+        resolvedEntries[0],
+        { ...resolvedEntries[1], size: 0, sizeStatus: "estimated" },
+      ]);
+    });
     expect(alertSpy).not.toHaveBeenCalled();
   });
 

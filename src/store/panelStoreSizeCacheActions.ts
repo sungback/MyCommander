@@ -1,3 +1,4 @@
+import { flushSizeUpdates } from "./sizeUpdateBatch";
 import {
   collectEntrySizeInvalidationPaths,
   collectNoiseFilteredSizeStalePaths,
@@ -119,7 +120,9 @@ export const createPanelStoreSizeCacheActions = (set: PanelStoreSet): SizeCacheA
 
   // 외부 파일 변경 감시용: 표시 중인 크기는 유지하고 stale로만 표시해 백그라운드에서 다시 계산한다.
   // 노이즈 디렉터리(node_modules, target 등) 안의 변경은 상위 폴더 크기에 반영하지 않는다.
-  markEntrySizesStale: (paths) =>
+  markEntrySizesStale: (paths) => {
+    // 모아 둔 계산 결과가 이 변경 뒤에 반영되면 낡은 값이 최신처럼 보이므로 먼저 반영한다.
+    flushSizeUpdates();
     set((state) => {
       let nextStaleCache: Record<string, boolean> | null = null;
 
@@ -147,9 +150,11 @@ export const createPanelStoreSizeCacheActions = (set: PanelStoreSet): SizeCacheA
       }
 
       return nextStaleCache ? { sizeCacheStale: nextStaleCache } : state;
-    }),
+    });
+  },
 
-  invalidateEntrySizes: (paths) =>
+  invalidateEntrySizes: (paths) => {
+    flushSizeUpdates();
     set((state) => {
       const invalidatedPaths = collectEntrySizeInvalidationPaths(paths);
       queuePersistentSizeCacheDelete(invalidatedPaths);
@@ -179,5 +184,6 @@ export const createPanelStoreSizeCacheActions = (set: PanelStoreSet): SizeCacheA
         ...nextState,
         ...(changedStaleCache ? { sizeCacheStale: nextStaleCache } : {}),
       };
-    }),
+    });
+  },
 });

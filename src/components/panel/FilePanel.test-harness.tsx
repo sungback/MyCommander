@@ -1,5 +1,6 @@
 import { beforeEach, vi } from 'vitest';
 import { usePanelStore } from '../../store/panelStore';
+import { __clearPendingSizeUpdatesForTests } from '../../store/sizeUpdateBatch';
 import type { FileEntry } from '../../types/file';
 
 export const mockListDirectory = vi.fn();
@@ -129,6 +130,7 @@ export const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
 
 export const registerFilePanelTestLifecycle = () => {
   beforeEach(() => {
+    __clearPendingSizeUpdatesForTests();
     usePanelStore.setState(usePanelStore.getInitialState());
     lastFileListProps = null;
     mockExtraFileListRows = [];

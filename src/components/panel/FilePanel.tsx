@@ -18,6 +18,7 @@ import {
 import { notifyDrivesChanged } from "./driveEvents";
 import type { FileEntry } from "../../types/file";
 import { useBackgroundDirSizes } from "./size/useBackgroundDirSizes";
+import { batchedSizeActions } from "../../store/sizeUpdateBatch";
 import { useDirectoryLoader } from "./useDirectoryLoader";
 import { FileListSkeleton } from "./FileListSkeleton";
 import { usePanelContextMenu } from "./usePanelContextMenu";
@@ -47,10 +48,6 @@ export const FilePanel: React.FC<FilePanelProps> = ({ id }) => {
   const setResolvedPath = usePanelStore((s) => s.setResolvedPath);
   const setPendingCursorName = usePanelStore((s) => s.setPendingCursorName);
   const refreshPanel = usePanelStore((s) => s.refreshPanel);
-  const setEntrySizeStatus = usePanelStore((s) => s.setEntrySizeStatus);
-  const updateEntrySize = usePanelStore((s) => s.updateEntrySize);
-  const updateEntrySizeEstimate = usePanelStore((s) => s.updateEntrySizeEstimate);
-  const updateEntrySizeProgress = usePanelStore((s) => s.updateEntrySizeProgress);
   const sizeCacheStale = usePanelStore((s) => s.sizeCacheStale);
   const selectOnly = usePanelStore((s) => s.selectOnly);
   const setSelection = usePanelStore((s) => s.setSelection);
@@ -97,10 +94,7 @@ export const FilePanel: React.FC<FilePanelProps> = ({ id }) => {
     lastUpdated: panelState.lastUpdated,
     panelId: id,
     sizeCacheStale,
-    setEntrySizeStatus,
-    updateEntrySize,
-    updateEntrySizeEstimate,
-    updateEntrySizeProgress,
+    ...batchedSizeActions,
   });
 
   usePanelContextMenu({

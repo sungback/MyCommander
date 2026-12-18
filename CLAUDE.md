@@ -76,6 +76,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - 설정, 패널, 크기 캐시 등 상태를 바꿀 때는 해당 store의 저장 형식·복원·이전 버전 데이터 처리도 확인합니다.
 - 디렉터리 크기는 `exact`·`limited`·`partial`·`estimated`와 stale 여부를 구분합니다. 권한으로 못 읽은 항목은 재시도를 반복하는 `partial` 대신 하한값인 `limited`로 취급합니다. `limited`의 재검증 기준은 `exact`와 같습니다. CloudStorage 등의 자동 정확 계산 제한을 유지합니다.
 - 크기 캐시는 localStorage가 아니라 Rust의 앱 데이터 폴더 `size-cache-v1.json`에 보관합니다([size_cache.rs](src-tauri/src/commands/fs/metadata/size_cache.rs)). 오래된 exact·limited 값은 estimated/stale로 복원합니다.
+- 백그라운드 크기 계산의 갱신은 [sizeUpdateBatch.ts](src/store/sizeUpdateBatch.ts)가 잠깐 모아 한 번에 반영합니다. 순서가 중요한 무효화·stale 처리는 모아 둔 갱신을 먼저 반영하며, 새 크기 갱신 action은 캐시를 `copyForWrite`로 복사합니다.
 - 크기 스캔은 경로별로 공유하며 마지막 요청자가 취소할 때 중단합니다([shared_scan.rs](src-tauri/src/commands/fs/metadata/dir_size/shared_scan.rs)). 하위 폴더 결과를 캐시에 반영할 때 더 최근의 정확 계산을 덮어쓰지 않습니다.
 - 크기 계산은 sparse 파일의 할당 크기 예외와 하드링크 중복 제거를 유지하며 symlink·reparse point·다른 볼륨·macOS 데이터 firmlink로 내려가지 않습니다. 전용 rayon 풀, 네트워크 단일 스레드, 진행 이벤트 제한과 macOS bulk 조회의 기준은 [dir_size](src-tauri/src/commands/fs/metadata/dir_size)를 확인합니다. `unsafe` bulk 처리는 `bulk_listing.rs`에 둡니다.
 - 스캔 도중 바뀐 경로의 크기 결과는 디스크 캐시에 저장하지 않습니다. 감시 해제 실패는 감시 동기화를 중단시키지 않습니다.

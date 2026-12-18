@@ -5,6 +5,7 @@ import { normalizePathKey } from "../utils/panelHelpers";
 import type { DirectorySizeStatus } from "../types/file";
 import { getSizeScannedAt, isConfirmedSizeStatus, shouldCacheSizeStatus, queueStableSizeCacheWrite, recordSizeScannedAt, hasSizeChangedSince, markSizeVerifiedThisSession, rememberSizeBaseline, takeSizeBaseline } from "./panelStoreFileHelpers";
 
+import { copyForWrite, runWithSharedCopies, setSizeUpdateCommit } from "./sizeUpdateBatch";
 import { createPanelStoreSizeCacheActions } from "./panelStoreSizeCacheActions";
 
 type SizeActions = Pick<
@@ -19,6 +20,12 @@ type SizeActions = Pick<
   | "hydrateEntrySizesFromCache"
 >;
 
+const assignEntry = <V>(record: Record<string, V>, key: string, value: V) => {
+  const next = copyForWrite(record);
+  next[key] = value;
+  return next;
+};
+
 // 값이 이미 같으면 아무것도 바꾸지 않고(`{}`), 다르면 해당 필드만 새 객체로 담아 상태에 펼쳐 넣는다.
 const withChangedEntry = <K extends string, V>(
   field: K,
@@ -26,11 +33,11 @@ const withChangedEntry = <K extends string, V>(
   key: string,
   value: V
 ): { [P in K]?: Record<string, V> } =>
-  record[key] === value ? {} : ({ [field]: { ...record, [key]: value } } as {
+  record[key] === value ? {} : ({ [field]: assignEntry(record, key, value) } as {
     [P in K]?: Record<string, V>;
   });
 
-export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => ({
+const buildSizeActions = (set: PanelStoreSet): SizeActions => ({
   updateEntrySize: (_panel, path, size, scanStartedAt, status = "exact") => {
     // 스캔 도중 외부 변경이 감지됐다면 이 결과는 이미 낡았을 수 있으므로 디스크에 저장하지도, 이번 세션에 확인했다고 표시하지도 않는다.
     const changedDuringScan =
@@ -85,19 +92,16 @@ export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => 
 
       let leftPanel = nextPanels.leftPanel;
       let rightPanel = nextPanels.rightPanel;
-      const nextSizeStatusCache: Record<string, DirectorySizeStatus> = {
-        ...state.sizeStatusCache,
-        [nextPanels.normalizedPath]: status,
-      };
+      const nextSizeStatusCache: Record<string, DirectorySizeStatus> = assignEntry(
+        state.sizeStatusCache,
+        nextPanels.normalizedPath,
+        status
+      );
       // 스캔 도중 외부 변경이 감지됐다면 이 결과는 이미 낡았을 수 있으므로 stale을 유지해 다시 계산한다.
-      const nextSizeCacheStale = {
-        ...state.sizeCacheStale,
-        ...(changedDuringScan
-          ? { [nextPanels.normalizedPath]: true }
-          : cachedStale
-            ? { [nextPanels.normalizedPath]: false }
-            : {}),
-      };
+      const nextSizeCacheStale = copyForWrite(state.sizeCacheStale);
+      if (changedDuringScan || cachedStale) {
+        nextSizeCacheStale[nextPanels.normalizedPath] = changedDuringScan;
+      }
 
       for (const ancestor of staleAncestors) {
         const ancestorPanels = updateEntrySizeAcrossPanels(
@@ -214,9 +218,9 @@ export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => 
     set((state) => {
       let leftPanel = state.leftPanel;
       let rightPanel = state.rightPanel;
-      const nextSizeCache = { ...state.sizeCache };
-      const nextStatusCache = { ...state.sizeStatusCache };
-      const nextStaleCache = { ...state.sizeCacheStale };
+      const nextSizeCache = copyForWrite(state.sizeCache);
+      const nextStatusCache = copyForWrite(state.sizeStatusCache);
+      const nextStaleCache = copyForWrite(state.sizeCacheStale);
       // 패널 목록 갱신은 화면에 있는 항목만 한다(하위 폴더 수 × 패널 항목 수만큼 순회하지 않게).
       // 펼친 트리의 하위 행은 sizeCache를 직접 읽으므로 캐시만 갱신하면 된다.
       const visibleEntryKeys = new Set(
@@ -345,10 +349,7 @@ export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => 
       );
       const cachedStatus = state.sizeStatusCache[nextPanels.normalizedPath];
       const nextSizeStatusCache = shouldCacheSizeStatus(status)
-        ? {
-            ...state.sizeStatusCache,
-            [nextPanels.normalizedPath]: status,
-          }
+        ? assignEntry(state.sizeStatusCache, nextPanels.normalizedPath, status)
         : state.sizeStatusCache;
       const nextCachedStatus = shouldCacheSizeStatus(status)
         ? status
@@ -374,3 +375,22 @@ export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => 
     }),
   ...createPanelStoreSizeCacheActions(set),
 });
+
+export const createPanelStoreSizeActions = (set: PanelStoreSet): SizeActions => {
+  // 모아 둔 갱신을 초안 상태에 차례로 적용한 뒤 구독자에게는 한 번만 알린다.
+  setSizeUpdateCommit((updates) =>
+    set((state) => {
+      let draft = state;
+      const actions = buildSizeActions((updater) => {
+        const next = typeof updater === "function" ? updater(draft) : updater;
+        if (next !== draft) {
+          draft = { ...draft, ...next };
+        }
+      });
+      runWithSharedCopies(() => updates.forEach((update) => update(actions)));
+      return draft;
+    })
+  );
+
+  return buildSizeActions(set);
+};
