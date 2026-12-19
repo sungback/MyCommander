@@ -204,13 +204,27 @@ describe("panelStore — updateEntrySize", () => {
       { name: "other", path: "/work/other", kind: "directory" },
     ]);
 
-    updateEntrySize("left", "/work/app/target", 10);
+    const tauriWindow = window as typeof window & { __TAURI_INTERNALS__?: unknown };
+    tauriWindow.__TAURI_INTERNALS__ = {};
+    let upserts: ReturnType<typeof getPendingPersistentSizeCacheUpserts>;
+    try {
+      updateEntrySize("left", "/work/app/target", 10);
+      upserts = getPendingPersistentSizeCacheUpserts();
+    } finally {
+      __clearPendingPersistentSizeCacheWritesForTests();
+      delete tauriWindow.__TAURI_INTERNALS__;
+    }
 
     const state = usePanelStore.getState();
-    expect(state.sizeStatusCache["/work/app"]).toBe("estimated");
+    // 화면에는 "~" 없이 이전 값을 두고, 다시 계산할 대상(stale)으로만 남긴다.
+    expect(state.sizeStatusCache["/work/app"]).toBe("exact");
     expect(state.sizeCacheStale["/work/app"]).toBe(true);
-    expect(state.leftPanel.files.find((entry) => entry.name === "app")?.sizeStatus).toBe(
-      "estimated"
+    const app = state.leftPanel.files.find((entry) => entry.name === "app");
+    expect(app?.size).toBe(11_000);
+    expect(app?.sizeStatus).toBe("exact");
+    // 앱을 끄면 이전 값이 정확한 값으로 되살아나지 않게 디스크에는 추정값으로 남긴다.
+    expect(upserts).toContainEqual(
+      expect.objectContaining({ path: "/work/app", size: 11_000, status: "estimated" })
     );
     expect(state.sizeStatusCache["/work/other"]).toBe("exact");
     expect(state.sizeCacheStale["/work/other"]).toBe(false);
@@ -362,7 +376,7 @@ describe("panelStore — updateEntrySize", () => {
     updateEntrySize("left", "/work/home/target", 10);
 
     const state = usePanelStore.getState();
-    expect(state.sizeStatusCache["/work/home"]).toBe("estimated");
+    expect(state.sizeStatusCache["/work/home"]).toBe("limited");
     expect(state.sizeCacheStale["/work/home"]).toBe(true);
   });
 

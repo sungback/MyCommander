@@ -1,5 +1,5 @@
 import { collectAncestorPaths, updateEntrySizeAcrossPanels, updateEntrySizeStatusAcrossPanels } from "./panelStoreReducers";
-import { queuePersistentSizeCacheDelete } from "./directorySizeCachePersistence";
+import { queuePersistentSizeCacheUpsert } from "./directorySizeCachePersistence";
 import type { PanelStoreActions, PanelStoreSet } from "./panelStoreActionTypes";
 import { normalizePathKey } from "../utils/panelHelpers";
 import type { DirectorySizeStatus } from "../types/file";
@@ -90,8 +90,6 @@ const buildSizeActions = (set: PanelStoreSet): SizeActions => ({
         return state;
       }
 
-      let leftPanel = nextPanels.leftPanel;
-      let rightPanel = nextPanels.rightPanel;
       const nextSizeStatusCache: Record<string, DirectorySizeStatus> = assignEntry(
         state.sizeStatusCache,
         nextPanels.normalizedPath,
@@ -103,22 +101,17 @@ const buildSizeActions = (set: PanelStoreSet): SizeActions => ({
         nextSizeCacheStale[nextPanels.normalizedPath] = changedDuringScan;
       }
 
+      // 조상은 표시 중인 값과 상태를 그대로 두고 stale로만 남겨 뒤에서 다시 계산한다(파일 감시의 stale 처리와 같다).
+      // 추정값으로 낮춰 보여 주면 하위 폴더를 다녀올 때마다 "~"가 붙는다.
       for (const ancestor of staleAncestors) {
-        const ancestorPanels = updateEntrySizeAcrossPanels(
-          leftPanel,
-          rightPanel,
-          ancestor,
-          state.sizeCache[ancestor],
-          "estimated"
-        );
-        leftPanel = ancestorPanels.leftPanel;
-        rightPanel = ancestorPanels.rightPanel;
-        nextSizeStatusCache[ancestor] = "estimated";
         nextSizeCacheStale[ancestor] = true;
-      }
-
-      if (staleAncestors.length > 0) {
-        queuePersistentSizeCacheDelete(staleAncestors);
+        // 다시 계산하기 전에 앱을 끄면 디스크 캐시의 이전 값이 정확한 값으로 되살아나므로 추정값으로 낮춰 둔다.
+        queuePersistentSizeCacheUpsert({
+          path: ancestor,
+          size: state.sizeCache[ancestor],
+          status: "estimated",
+          scannedAt: getSizeScannedAt(ancestor) ?? Date.now(),
+        });
       }
 
       return {
@@ -130,8 +123,8 @@ const buildSizeActions = (set: PanelStoreSet): SizeActions => ({
           nextPanels.normalizedPath,
           size
         ),
-        leftPanel,
-        rightPanel,
+        leftPanel: nextPanels.leftPanel,
+        rightPanel: nextPanels.rightPanel,
       };
     });
   },

@@ -74,7 +74,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 ### 영속화와 복구
 
 - 설정, 패널, 크기 캐시 등 상태를 바꿀 때는 해당 store의 저장 형식·복원·이전 버전 데이터 처리도 확인합니다.
-- 디렉터리 크기는 `exact`·`limited`·`partial`·`estimated`와 stale 여부를 구분합니다. 권한으로 못 읽은 항목은 재시도를 반복하는 `partial` 대신 하한값인 `limited`로 취급합니다. `limited`의 재검증 기준은 `exact`와 같습니다. CloudStorage 등의 자동 정확 계산 제한을 유지합니다.
+- 디렉터리 크기는 `exact`·`limited`·`partial`·`estimated`와 stale 여부를 구분합니다. 권한으로 못 읽은 항목은 재시도를 반복하는 `partial` 대신 하한값인 `limited`로 취급합니다. `limited`의 재검증 기준은 `exact`와 같습니다. 하위 폴더의 정확한 값이 달라지면 조상은 표시 값·상태를 유지한 채 stale로만 표시합니다(디스크 캐시에는 estimated로 저장). CloudStorage 등의 자동 정확 계산 제한을 유지합니다.
 - 크기 캐시는 localStorage가 아니라 Rust의 앱 데이터 폴더 `size-cache-v1.json`에 보관합니다([size_cache.rs](src-tauri/src/commands/fs/metadata/size_cache.rs)). 오래된 exact·limited 값은 estimated/stale로 복원합니다.
 - 백그라운드 크기 계산의 갱신은 [sizeUpdateBatch.ts](src/store/sizeUpdateBatch.ts)가 잠깐 모아 한 번에 반영합니다. 순서가 중요한 무효화·stale 처리는 모아 둔 갱신을 먼저 반영하며, 새 크기 갱신 action은 캐시를 `copyForWrite`로 복사합니다.
 - 크기 스캔은 경로별로 공유하며 마지막 요청자가 취소할 때 중단합니다([shared_scan.rs](src-tauri/src/commands/fs/metadata/dir_size/shared_scan.rs)). 하위 폴더 결과를 캐시에 반영할 때 더 최근의 정확 계산을 덮어쓰지 않습니다.
