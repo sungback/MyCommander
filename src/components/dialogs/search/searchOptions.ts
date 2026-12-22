@@ -1,3 +1,4 @@
+import type { SearchSkipped } from "../../../hooks/useFileSystem";
 import {
   DEFAULT_SEARCH_MAX_RESULTS,
   SearchOptions,
@@ -66,4 +67,18 @@ export const formatDateInput = (value: number | null) => {
   }
 
   return date.toISOString().slice(0, 10);
+};
+
+/** 내용 검색에서 건너뛴 항목을 이유별로 요약한다. 없으면 빈 문자열이다. */
+export const formatSearchSkipped = (skipped: SearchSkipped) => {
+  const reasons = [
+    [skipped.too_large, "over 5 MB"],
+    [skipped.binary, "not plain text"],
+    [skipped.unreadable, "unreadable or protected"],
+    [skipped.cloud, "in the cloud"],
+  ] as const;
+  const parts = reasons
+    .filter(([count]) => count > 0)
+    .map(([count, reason]) => `${count} ${reason}`);
+  return parts.length > 0 ? `Not searched: ${parts.join(", ")}` : "";
 };

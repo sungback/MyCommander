@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
   emitSearchEvents,
+  mockCancelSearch,
   mockSearchFiles,
   registerSearchPreviewDialogsTestLifecycle,
 } from './SearchPreviewDialogs.test-harness';
@@ -94,4 +95,86 @@ describe('SearchPreviewDialogs', () => {
     });
   });
 
+  it("shows the matching line and skipped files for a content search", async () => {
+    mockSearchFiles.mockImplementation(
+      async (
+        _startPath: string,
+        _options: unknown,
+        onEvent: (event: SearchEvent) => void
+      ) => {
+        onEvent({
+          type: "ResultBatch",
+          payload: [
+            {
+              name: "a.py",
+              path: "/home/user/a.py",
+              is_dir: false,
+              line_number: 3,
+              line_text: "import seaborn",
+            },
+          ],
+        });
+        onEvent({
+          type: "Finished",
+          payload: {
+            total_matches: 1,
+            skipped: { binary: 2, too_large: 1, unreadable: 0, cloud: 0 },
+          },
+        });
+      }
+    );
+    render(<SearchPreviewDialogs />);
+
+    fireEvent.change(screen.getByLabelText("Scope"), { target: { value: "content" } });
+    fireEvent.change(screen.getByPlaceholderText("Find text in files..."), {
+      target: { value: "seaborn" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    expect(screen.getByLabelText("Entry kind")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(await screen.findByText("3: import seaborn")).toBeInTheDocument();
+    expect(screen.getByText("Not searched: 1 over 5 MB, 2 not plain text")).toBeInTheDocument();
+    expect(mockSearchFiles.mock.calls[0][1]).toMatchObject({ scope: "content" });
+  });
+
+  it("keeps found results after cancelling and stops the backend search", async () => {
+    mockSearchFiles.mockImplementation(
+      async (
+        _startPath: string,
+        _options: unknown,
+        onEvent: (event: SearchEvent) => void
+      ) => {
+        onEvent({
+          type: "ResultBatch",
+          payload: [{ name: "a.txt", path: "/home/user/a.txt", is_dir: false }],
+        });
+      }
+    );
+    render(<SearchPreviewDialogs />);
+
+    fireEvent.change(screen.getByPlaceholderText("Find files..."), { target: { value: "a" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    expect(mockCancelSearch).toHaveBeenCalledExactlyOnceWith(mockSearchFiles.mock.calls[0][4]);
+    expect(screen.getByText("/home/user/a.txt")).toBeInTheDocument();
+    expect(screen.getByText("Search cancelled. Results may be incomplete.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
+  });
+
+  it("stops the backend search when the dialog closes", async () => {
+    mockSearchFiles.mockResolvedValue(undefined);
+    render(<SearchPreviewDialogs />);
+
+    fireEvent.change(screen.getByPlaceholderText("Find files..."), { target: { value: "a" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByRole("button", { name: "Cancel" });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => {
+      expect(mockCancelSearch).toHaveBeenCalledExactlyOnceWith(mockSearchFiles.mock.calls[0][4]);
+    });
+  });
 });

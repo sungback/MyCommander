@@ -402,7 +402,7 @@ pub fn cancel_checksum(job_id: String) -> Result<(), String> {
     request_cancel(&job_id)
 }
 
-/// job_id로 등록된 작업에 취소를 표시한다. 체크섬과 중복 파일 찾기가 함께 쓴다.
+/// job_id로 등록된 작업에 취소를 표시한다. 체크섬·중복 파일 찾기·검색이 함께 쓴다.
 pub(crate) fn request_cancel(job_id: &str) -> Result<(), String> {
     let registry = cancel_registry()
         .lock()

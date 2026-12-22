@@ -63,6 +63,11 @@ describe('searchCommands', () => {
     });
   });
 
+  it('cancels a search by job id', async () => {
+    await searchCommands.cancelSearch('search-1');
+    expect(mockInvoke).toHaveBeenCalledWith('cancel_search', { job_id: 'search-1' });
+  });
+
   describe('searchFiles — SearchOptions overload', () => {
     it('calls invoke with all mapped fields from options', async () => {
       const opts: SearchOptions = {

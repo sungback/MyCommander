@@ -17,6 +17,7 @@ pub(crate) use dir_size::scan_path_size_for_space_check;
 pub use dir_size::{DirSizeScanState, DirectorySizeEstimate, DirectorySizeScanResult};
 pub(crate) use listing::is_hidden_entry;
 pub use listing::FileEntry;
+pub(crate) use preview::{read_searchable_text, SearchTextSkip};
 pub use size_cache::{DirectorySizeCacheEntryUpdate, DirectorySizeCacheLoadResult};
 pub use sqlite_preview::SqliteDatabasePreview;
 pub use storage_kind::StorageKind;

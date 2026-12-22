@@ -1,4 +1,4 @@
-// 검색 옵션 입력 폼(정규식, 대소문자, 종류, 범위, 확장자, 크기, 수정일, 결과 수). 값 변환은 searchOptions 도우미가 맡는다.
+// 검색 옵션 입력 폼(정규식, 대소문자, 종류, 확장자, 크기, 수정일, 결과 수). 값 변환은 searchOptions 도우미가 맡는다.
 import type { SearchOptions } from "../../../types/search";
 import {
   formatDateInput,
@@ -55,29 +55,17 @@ export const SearchOptionsFields = ({
         <span>Entry kind</span>
         <select
           aria-label="Entry kind"
-          value={searchOptions.entryKind}
+          // 내용 검색은 항상 파일만 대상으로 한다.
+          value={searchOptions.scope === "content" ? "files" : searchOptions.entryKind}
+          disabled={searchOptions.scope === "content"}
           onChange={(event) =>
             onChange("entryKind", event.target.value as SearchOptions["entryKind"])
           }
-          className="bg-bg-primary border border-border-color rounded px-2 py-1.5 text-sm"
+          className="bg-bg-primary border border-border-color rounded px-2 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-60"
         >
           <option value="all">All</option>
           <option value="files">Files only</option>
           <option value="directories">Directories only</option>
-        </select>
-      </label>
-      <label className="flex flex-col gap-1">
-        <span>Scope</span>
-        <select
-          aria-label="Scope"
-          value={searchOptions.scope}
-          onChange={(event) =>
-            onChange("scope", event.target.value as SearchOptions["scope"])
-          }
-          className="bg-bg-primary border border-border-color rounded px-2 py-1.5 text-sm"
-        >
-          <option value="name">File name</option>
-          <option value="path">Full path</option>
         </select>
       </label>
       <label className="col-span-2 flex flex-col gap-1">

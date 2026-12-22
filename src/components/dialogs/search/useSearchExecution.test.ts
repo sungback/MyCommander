@@ -21,12 +21,12 @@ const panel: PanelState = {
   activeTabId: "tab",
 };
 
+type SearchFs = Pick<ReturnType<typeof useFileSystem>, "searchFiles" | "cancelSearch">;
+
 const createFs = (
-  searchFiles: ReturnType<typeof vi.fn>
-): Pick<ReturnType<typeof useFileSystem>, "searchFiles"> =>
-  ({
-    searchFiles,
-  }) as Pick<ReturnType<typeof useFileSystem>, "searchFiles">;
+  searchFiles: ReturnType<typeof vi.fn>,
+  cancelSearch: ReturnType<typeof vi.fn> = vi.fn(async () => undefined)
+): SearchFs => ({ searchFiles, cancelSearch }) as SearchFs;
 
 describe("useSearchExecution", () => {
   it("runs a trimmed search against the panel access path", async () => {
@@ -68,7 +68,9 @@ describe("useSearchExecution", () => {
     expect(searchFiles).toHaveBeenCalledWith(
       "/resolved/search",
       expect.objectContaining({ query: "notes" }),
-      expect.any(Function)
+      expect.any(Function),
+      undefined,
+      expect.any(String)
     );
     expect(clearSearchSelection).toHaveBeenCalledTimes(1);
     expect(result.current.searchResults).toEqual([
@@ -159,9 +161,10 @@ describe("useSearchExecution", () => {
         handlers.push(onEvent);
       }
     );
-    const { result } = renderHook(() =>
-      useSearchExecution({ activePanel: panel, fs: createFs(searchFiles) })
-    );
+    const cancelSearch = vi.fn(async () => undefined);
+    const fs = createFs(searchFiles, cancelSearch);
+    const { result } = renderHook(() => useSearchExecution({ activePanel: panel, fs }));
+    const jobIdOf = (index: number) => (searchFiles.mock.calls[index] as unknown[])[4];
     const batch = (name: string): SearchEvent => ({
       type: "ResultBatch",
       payload: [{ name, path: `/resolved/search/${name}`, size: 1, is_dir: false }],
@@ -179,6 +182,7 @@ describe("useSearchExecution", () => {
     });
 
     expect(names()).toEqual(["new.txt"]);
+    expect(cancelSearch.mock.calls).toEqual([[jobIdOf(0)]]);
     expect(result.current.isSearching).toBe(true);
 
     act(() => result.current.resetSearchExecution());
@@ -186,5 +190,7 @@ describe("useSearchExecution", () => {
 
     expect(names()).toEqual([]);
     expect(result.current.isSearching).toBe(false);
+    expect(cancelSearch).toHaveBeenLastCalledWith(jobIdOf(1));
+    expect(jobIdOf(0)).not.toBe(jobIdOf(1));
   });
 });

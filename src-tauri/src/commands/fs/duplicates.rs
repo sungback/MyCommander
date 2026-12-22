@@ -168,7 +168,7 @@ fn is_hidden_entry(entry: &DirEntry) -> bool {
 }
 
 // 파일 제공자(CloudStorage, iCloud) 폴더는 내용을 읽으면 내려받기가 일어날 수 있어 들어가지 않는다.
-fn is_provider_dir(path: &Path) -> bool {
+pub(crate) fn is_provider_dir(path: &Path) -> bool {
     let lowered = path.to_string_lossy().to_lowercase();
     lowered.contains("/library/cloudstorage") || lowered.contains("/library/mobile documents")
 }

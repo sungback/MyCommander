@@ -46,6 +46,7 @@ fn main() {
         "read_file_binary",
         "preview_sqlite_database",
         "search_files",
+        "cancel_search",
         "classify_storage_paths",
         "estimate_dir_size",
         "scan_dir_size",

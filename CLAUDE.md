@@ -66,6 +66,11 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 
 - [fileCompare.ts](src/features/fileCompare.ts)가 대상 선택(`resolveCompareTargets`), 줄 단위 diff(Myers, 의존성 없음), 행 구성을 맡고 [FileCompareDialog](src/components/dialogs/FileCompareDialog.tsx)가 표시합니다. 파일은 새 Rust 명령 없이 `read_file_content`(5MB 상한, 민감 경로 차단)로 읽고, 바이너리·큰 파일은 `compute_checksums`(SHA-256)로 대신 비교합니다. 이 읽기 경로의 제한을 우회하지 않습니다.
 
+### 검색
+
+- [search_commands.rs](src-tauri/src/commands/search_commands.rs)의 `search_files`는 검색이 끝나기 전에 반환합니다. 종료는 `Finished` 이벤트로만 알 수 있고, 취소용 `CancelGuard`는 검색 스레드가 끝까지 갖고 있어야 합니다. 취소 등록은 체크섬·중복 파일 찾기와 공유합니다.
+- 내용 검색(`scope: "content"`)은 [preview.rs](src-tauri/src/commands/fs/metadata/preview.rs)의 `read_searchable_text`로만 읽어 미리보기와 같은 5MB 상한과 민감 경로 차단을 지킵니다. 일반 파일만 열고(링크·파이프 제외), 클라우드 폴더와 내려받지 않은 파일은 읽지 않습니다. 건너뛴 항목은 개수로 알립니다.
+
 ### 중복 파일 찾기
 
 - [duplicates.rs](src-tauri/src/commands/fs/duplicates.rs)가 크기 → 앞 64KB 해시 → 전체 SHA-256 순서로 후보를 좁히는 읽기 전용 명령입니다. 취소·job_id 등록은 체크섬의 `CancelGuard`·`request_cancel`을 공유합니다. 심볼릭 링크·다른 볼륨·CloudStorage/iCloud 폴더는 따라가지 않고, unix에서는 하드링크를 한 파일로 취급합니다.

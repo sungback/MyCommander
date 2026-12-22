@@ -109,6 +109,97 @@ fn read_preview_file_binary(path: &Path, limit: PreviewReadLimit) -> Result<Vec<
     Ok(buffer)
 }
 
+/// 내용 검색이 파일을 읽지 않고 건너뛴 이유.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SearchTextSkip {
+    Binary,
+    TooLarge,
+    Unreadable,
+    Cloud,
+}
+
+// 바이너리 여부를 판단할 때 보는 앞부분 크기. 큰 바이너리 파일을 끝까지 읽지 않게 한다.
+const BINARY_SAMPLE_BYTES: u64 = 8 * 1024;
+
+/// 내용 검색용으로 텍스트 파일 전체를 읽는다. 미리보기와 같은 5MB 상한과 민감 경로 차단을 적용한다.
+/// `metadata`는 링크를 따라가지 않은 값이며, 호출자는 일반 파일만 넘겨야 한다.
+pub(crate) fn read_searchable_text(
+    path: &Path,
+    metadata: &fs::Metadata,
+) -> Result<String, SearchTextSkip> {
+    if metadata.len() > MAX_EXPLICIT_PREVIEW_BYTES {
+        return Err(SearchTextSkip::TooLarge);
+    }
+    if is_cloud_placeholder(metadata) {
+        return Err(SearchTextSkip::Cloud);
+    }
+
+    let path = validate_preview_read_path(path).map_err(|_| SearchTextSkip::Unreadable)?;
+    let mut file = fs::File::open(path).map_err(|_| SearchTextSkip::Unreadable)?;
+    let mut buffer = Vec::new();
+    file.by_ref()
+        .take(BINARY_SAMPLE_BYTES)
+        .read_to_end(&mut buffer)
+        .map_err(|_| SearchTextSkip::Unreadable)?;
+    if looks_binary(&buffer) {
+        return Err(SearchTextSkip::Binary);
+    }
+
+    // 크기를 확인한 뒤에 파일이 커졌을 수 있으므로 1바이트 더 읽어 상한을 다시 확인한다.
+    let remaining = (MAX_EXPLICIT_PREVIEW_BYTES + 1).saturating_sub(buffer.len() as u64);
+    file.take(remaining)
+        .read_to_end(&mut buffer)
+        .map_err(|_| SearchTextSkip::Unreadable)?;
+    if buffer.len() as u64 > MAX_EXPLICIT_PREVIEW_BYTES {
+        return Err(SearchTextSkip::TooLarge);
+    }
+
+    let text = decode_preview_bytes(&buffer);
+    // UTF-8 BOM이 남으면 첫 줄에서 정규식 "^"가 맞지 않는다.
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(stripped) => stripped.to_string(),
+        None => text,
+    })
+}
+
+// UTF-16 텍스트에는 0 바이트가 많으므로 먼저 구분한다. PDF는 앞부분에 0 바이트가 없을 수 있어 머리글로 판단한다.
+fn looks_binary(sample: &[u8]) -> bool {
+    if sample.starts_with(b"%PDF-") {
+        return true;
+    }
+    let is_utf16 = sample.starts_with(&[0xFF, 0xFE])
+        || sample.starts_with(&[0xFE, 0xFF])
+        || looks_like_utf16_le(sample)
+        || looks_like_utf16_be(sample);
+    !is_utf16 && sample.contains(&0)
+}
+
+// 내용이 아직 내려받아지지 않은 클라우드 파일. 읽으면 내려받기가 시작된다.
+#[cfg(target_os = "macos")]
+fn is_cloud_placeholder(metadata: &fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const SF_DATALESS: u32 = 0x4000_0000;
+    metadata.st_flags() & SF_DATALESS != 0
+}
+
+#[cfg(windows)]
+fn is_cloud_placeholder(metadata: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
+    const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x4_0000;
+    const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
+    metadata.file_attributes()
+        & (FILE_ATTRIBUTE_OFFLINE
+            | FILE_ATTRIBUTE_RECALL_ON_OPEN
+            | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
+        != 0
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn is_cloud_placeholder(_metadata: &fs::Metadata) -> bool {
+    false
+}
+
 #[cfg(test)]
 pub(crate) fn read_preview_file_content_for_test(
     path: &Path,

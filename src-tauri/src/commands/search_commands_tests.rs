@@ -134,9 +134,247 @@ async fn invalid_regex_is_an_error_not_an_empty_result() {
         None,
         None,
         None,
+        None,
         tauri::ipc::Channel::new(|_| Ok(())),
     )
     .await;
 
     assert!(result.is_err());
+}
+
+mod content_search {
+    use super::super::config::{
+        build_search_regex, build_wildcard_patterns, SearchConfig, SearchConfigInput,
+    };
+    use super::super::runner::{run_search, shorten_line};
+    use super::super::SearchEvent;
+    use serde_json::Value;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+    use tauri::ipc::{Channel, InvokeResponseBody};
+
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+    fn temp_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "mycommander-search-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_file(dir: &Path, name: &str, content: &[u8]) {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
+    fn input(scope: &str, query: &str) -> SearchConfigInput {
+        SearchConfigInput {
+            query: query.to_string(),
+            use_regex: false,
+            case_sensitive: None,
+            include_hidden: None,
+            scope: Some(scope.to_string()),
+            entry_kind: None,
+            extensions: None,
+            min_size_bytes: None,
+            max_size_bytes: None,
+            modified_after_ms: None,
+            modified_before_ms: None,
+            max_results: None,
+        }
+    }
+
+    // 찾은 결과(이름순)와 Finished 내용을 돌려준다.
+    fn run(
+        root: &Path,
+        input: SearchConfigInput,
+        cancel: Option<&AtomicBool>,
+    ) -> (Vec<Value>, Value) {
+        let events = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let sink = events.clone();
+        let channel: Channel<SearchEvent> = Channel::new(move |body| {
+            if let InvokeResponseBody::Json(json) = body {
+                sink.lock()
+                    .unwrap()
+                    .push(serde_json::from_str(&json).unwrap());
+            }
+            Ok(())
+        });
+        let config = SearchConfig::from_input(input);
+        let re = build_search_regex(&config.query, &config);
+        let patterns = build_wildcard_patterns(&config);
+        run_search(
+            root.to_string_lossy().into_owned(),
+            config,
+            re,
+            patterns,
+            cancel,
+            channel,
+        );
+
+        let events = events.lock().unwrap();
+        let mut results: Vec<Value> = events
+            .iter()
+            .filter(|event| event["type"] == "ResultBatch")
+            .flat_map(|event| event["payload"].as_array().unwrap().clone())
+            .collect();
+        results.sort_by_key(|result| result["name"].as_str().unwrap().to_string());
+        let finished = events.last().unwrap();
+        assert_eq!(finished["type"], "Finished");
+        (results, finished["payload"].clone())
+    }
+
+    fn names(results: &[Value]) -> Vec<&str> {
+        results
+            .iter()
+            .map(|result| result["name"].as_str().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn reports_the_first_matching_line() {
+        let dir = temp_dir();
+        write_file(
+            &dir,
+            "a.py",
+            b"import os\r\n  import seaborn\r\nimport seaborn\r\n",
+        );
+        write_file(&dir, "seaborn.txt", b"nothing here");
+
+        let (results, finished) = run(&dir, input("content", "seaborn"), None);
+
+        assert_eq!(names(&results), ["a.py"]);
+        assert_eq!(results[0]["line_number"], 2);
+        assert_eq!(results[0]["line_text"], "import seaborn");
+        assert_eq!(finished["total_matches"], 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn plain_query_is_literal_and_regex_is_applied_per_line() {
+        let dir = temp_dir();
+        write_file(&dir, "a.sql", b"SELECT * FROM t");
+        write_file(&dir, "b.sql", b"SELECT id FROM t");
+        write_file(&dir, "bom.txt", b"\xEF\xBB\xBFfirst\nsecond");
+
+        let (results, _) = run(&dir, input("content", "SELECT *"), None);
+        assert_eq!(names(&results), ["a.sql"]);
+
+        let mut ignore_case = input("content", "select *");
+        ignore_case.case_sensitive = Some(false);
+        assert_eq!(names(&run(&dir, ignore_case, None).0), ["a.sql"]);
+
+        let mut regex = input("content", "^(first|SELECT \\w+)");
+        regex.use_regex = true;
+        assert_eq!(names(&run(&dir, regex, None).0), ["b.sql", "bom.txt"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn finds_korean_text_in_legacy_encodings() {
+        let dir = temp_dir();
+        let (euc_kr, _, _) = encoding_rs::EUC_KR.encode("제목\n한글 자료");
+        write_file(&dir, "euc-kr.txt", &euc_kr);
+        let mut utf16 = vec![0xFF, 0xFE];
+        utf16.extend("한글 자료".encode_utf16().flat_map(u16::to_le_bytes));
+        write_file(&dir, "utf16.txt", &utf16);
+        write_file(&dir, "utf8.txt", "한글 자료".as_bytes());
+
+        let (results, _) = run(&dir, input("content", "한글"), None);
+
+        assert_eq!(names(&results), ["euc-kr.txt", "utf16.txt", "utf8.txt"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn counts_binary_and_oversized_files_that_pass_the_filters() {
+        let dir = temp_dir();
+        write_file(&dir, "a.bin", b"needle\0needle");
+        write_file(&dir, "b.pdf", b"%PDF-1.7 needle");
+        write_file(&dir, "big.txt", &vec![b'a'; 5 * 1024 * 1024 + 1]);
+        write_file(&dir, "ok.txt", b"needle");
+
+        let (results, finished) = run(&dir, input("content", "needle"), None);
+        assert_eq!(names(&results), ["ok.txt"]);
+        assert_eq!(finished["skipped"]["binary"], 2);
+        assert_eq!(finished["skipped"]["too_large"], 1);
+
+        let mut only_txt = input("content", "needle");
+        only_txt.extensions = Some(vec!["txt".to_string()]);
+        let (_, finished) = run(&dir, only_txt, None);
+        assert_eq!(finished["skipped"]["binary"], 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn does_not_enter_hidden_or_cloud_folders() {
+        let dir = temp_dir();
+        write_file(&dir, ".git/config", b"needle");
+        write_file(&dir, "Library/CloudStorage/Drive/a.txt", b"needle");
+        write_file(&dir, "ok.txt", b"needle");
+
+        let mut options = input("content", "needle");
+        options.include_hidden = Some(false);
+        let (results, finished) = run(&dir, options, None);
+
+        assert_eq!(names(&results), ["ok.txt"]);
+        assert_eq!(finished["skipped"]["cloud"], 1);
+        assert_eq!(
+            names(&run(&dir, input("content", "needle"), None).0),
+            ["config", "ok.txt"]
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ignores_links_and_pipes() {
+        let dir = temp_dir();
+        write_file(&dir, "real.txt", b"needle");
+        std::os::unix::fs::symlink(dir.join("real.txt"), dir.join("link.txt")).unwrap();
+        // 파이프를 열면 쓰는 쪽이 나타날 때까지 멈추므로, 열지 않아야 이 테스트가 끝난다.
+        let status = std::process::Command::new("mkfifo")
+            .arg(dir.join("pipe.txt"))
+            .status()
+            .unwrap();
+        assert!(status.success());
+
+        let (results, _) = run(&dir, input("content", "needle"), None);
+
+        assert_eq!(names(&results), ["real.txt"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn cancelled_search_stops_for_every_scope() {
+        let dir = temp_dir();
+        write_file(&dir, "needle.txt", b"needle");
+        let cancel = AtomicBool::new(true);
+
+        for scope in ["name", "content"] {
+            let (results, _) = run(&dir, input(scope, "needle"), Some(&cancel));
+            assert!(results.is_empty());
+            let (results, _) = run(&dir, input(scope, "needle"), None);
+            assert_eq!(names(&results), ["needle.txt"]);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn long_lines_are_cut_on_character_boundaries() {
+        let line = format!("{}찾기{}", "가".repeat(1000), "나".repeat(1000));
+        let start = line.find("찾기").unwrap();
+
+        let text = shorten_line(&line, start);
+
+        assert!(text.starts_with("…가") && text.ends_with("나…"));
+        assert!(text.contains("찾기"));
+        assert_eq!(text.chars().count(), 202);
+        assert_eq!(shorten_line("  짧은 줄  ", 2), "짧은 줄");
+    }
 }

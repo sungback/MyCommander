@@ -5,6 +5,7 @@ import type { SearchEvent, SearchResult } from '../../../hooks/useFileSystem';
 
 const searchPreviewMocks = vi.hoisted(() => ({
   mockSearchFiles: vi.fn(),
+  mockCancelSearch: vi.fn(),
   mockCheckCopyConflicts: vi.fn(),
   mockCheckTransferSpace: vi.fn(),
   mockCopyFiles: vi.fn(),
@@ -15,6 +16,7 @@ const searchPreviewMocks = vi.hoisted(() => ({
 }));
 
 export const mockSearchFiles = searchPreviewMocks.mockSearchFiles;
+export const mockCancelSearch = searchPreviewMocks.mockCancelSearch;
 export const mockCheckCopyConflicts = searchPreviewMocks.mockCheckCopyConflicts;
 export const mockCheckTransferSpace = searchPreviewMocks.mockCheckTransferSpace;
 export const mockCopyFiles = searchPreviewMocks.mockCopyFiles;
@@ -30,6 +32,7 @@ vi.mock('re-resizable', () => ({
 vi.mock('../../../hooks/useFileSystem', () => ({
   useFileSystem: () => ({
     searchFiles: searchPreviewMocks.mockSearchFiles,
+    cancelSearch: searchPreviewMocks.mockCancelSearch,
     checkCopyConflicts: searchPreviewMocks.mockCheckCopyConflicts,
     checkTransferSpace: searchPreviewMocks.mockCheckTransferSpace,
     copyFiles: searchPreviewMocks.mockCopyFiles,
@@ -75,6 +78,8 @@ export const registerSearchPreviewDialogsTestLifecycle = () => {
       },
     }));
     searchPreviewMocks.mockSearchFiles.mockReset();
+    searchPreviewMocks.mockCancelSearch.mockReset();
+    searchPreviewMocks.mockCancelSearch.mockResolvedValue(undefined);
     searchPreviewMocks.mockCheckCopyConflicts.mockReset();
     searchPreviewMocks.mockCheckTransferSpace.mockReset();
     searchPreviewMocks.mockCopyFiles.mockReset();

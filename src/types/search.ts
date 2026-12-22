@@ -1,4 +1,4 @@
-export type SearchScope = "name" | "path";
+export type SearchScope = "name" | "path" | "content";
 export type SearchEntryKind = "all" | "files" | "directories";
 
 export const DEFAULT_SEARCH_MAX_RESULTS = 5000;

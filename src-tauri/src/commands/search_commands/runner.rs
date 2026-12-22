@@ -4,30 +4,52 @@ use super::config::SearchConfig;
 use super::matchers::{
     matches_entry_kind, matches_extensions, matches_modified_range, matches_query, matches_size,
 };
-use super::{SearchEvent, SearchResult};
-use crate::commands::fs::metadata::is_hidden_entry;
+use super::{SearchEvent, SearchResult, SearchSkipped};
+use crate::commands::fs::duplicates::is_provider_dir;
+use crate::commands::fs::metadata::{is_hidden_entry, read_searchable_text, SearchTextSkip};
 use glob::Pattern;
 use regex::Regex;
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
-use walkdir::WalkDir;
+use walkdir::{DirEntry, WalkDir};
+
+// 결과에 보여 줄 일치 줄의 최대 글자 수와, 그중 일치 위치 앞에 남길 글자 수
+const LINE_TEXT_MAX_CHARS: usize = 200;
+const LINE_TEXT_LEADING_CHARS: usize = 40;
 
 /// 동기식으로 순회한다. 결과는 배치로, 진행 상황은 주기적으로 보내고 마지막에 Finished를 보낸다.
+/// `cancel`이 켜지면 다음 항목으로 넘어가기 전에 멈추고, 그때까지의 결과로 Finished를 보낸다.
 pub(crate) fn run_search(
     start_path: String,
     config: SearchConfig,
     re: Option<Regex>,
     wildcard_patterns: Vec<Pattern>,
+    cancel: Option<&AtomicBool>,
     on_event: Channel<SearchEvent>,
 ) {
     let normalized_query = config.normalized_query();
     let mut results_batch = Vec::new();
     let mut total_matches = 0;
     let mut last_progress_time = Instant::now();
-    // 권한 오류 등으로 읽을 수 없는 항목은 건너뛰고 검색을 계속한다.
-    let walker = WalkDir::new(&start_path).into_iter().filter_map(|e| e.ok());
+    let is_content_search = config.is_content_search();
+    let mut skipped = SearchSkipped::default();
+    let skipped_cloud_dirs = Cell::new(0);
+    let walker = WalkDir::new(&start_path).into_iter().filter_entry(|entry| {
+        !is_content_search || should_descend_for_content(&config, entry, &skipped_cloud_dirs)
+    });
 
     for entry in walker {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            break;
+        }
+
+        // 권한 오류 등으로 읽을 수 없는 항목은 건너뛰고 검색을 계속한다.
+        let Ok(entry) = entry else {
+            skipped.unreadable += usize::from(is_content_search);
+            continue;
+        };
         let path = entry.path();
 
         // 이벤트가 너무 자주 가지 않도록 진행 표시는 100ms마다만 보낸다.
@@ -35,7 +57,16 @@ pub(crate) fn run_search(
             let _ = on_event.send(SearchEvent::Progress {
                 current_dir: path.parent().unwrap_or(path).to_string_lossy().into_owned(),
             });
+            // 일치 항목이 드물어도 배치가 찰 때까지 기다리지 않고 보여 준다.
+            if !results_batch.is_empty() {
+                let _ = on_event.send(SearchEvent::ResultBatch(std::mem::take(&mut results_batch)));
+            }
             last_progress_time = Instant::now();
+        }
+
+        // 내용 검색은 일반 파일만 읽는다. 링크는 중복이 되고, 파이프 같은 특수 파일은 여는 순간 멈출 수 있다.
+        if is_content_search && !entry.file_type().is_file() {
+            continue;
         }
 
         let file_name = entry.file_name().to_string_lossy().into_owned();
@@ -66,6 +97,41 @@ pub(crate) fn run_search(
             continue;
         }
 
+        if is_content_search {
+            let text = match metadata.as_ref() {
+                Some(metadata) => read_searchable_text(path, metadata),
+                None => Err(SearchTextSkip::Unreadable),
+            };
+            let found = match text {
+                Ok(text) => re.as_ref().and_then(|regex| find_first_line(&text, regex)),
+                Err(reason) => {
+                    match reason {
+                        SearchTextSkip::Binary => skipped.binary += 1,
+                        SearchTextSkip::TooLarge => skipped.too_large += 1,
+                        SearchTextSkip::Unreadable => skipped.unreadable += 1,
+                        SearchTextSkip::Cloud => skipped.cloud += 1,
+                    }
+                    None
+                }
+            };
+            let Some((line_number, line_text)) = found else {
+                continue;
+            };
+            results_batch.push(SearchResult {
+                name: file_name,
+                path: path.to_string_lossy().into_owned(),
+                size,
+                is_dir,
+                line_number: Some(line_number),
+                line_text: Some(line_text),
+            });
+            total_matches += 1;
+            if total_matches >= config.max_results {
+                break;
+            }
+            continue;
+        }
+
         let search_candidate = if config.scope == "path" {
             path.to_string_lossy().into_owned()
         } else {
@@ -90,6 +156,8 @@ pub(crate) fn run_search(
                 path: path.to_string_lossy().into_owned(),
                 size,
                 is_dir,
+                line_number: None,
+                line_text: None,
             });
 
             total_matches += 1;
@@ -110,7 +178,68 @@ pub(crate) fn run_search(
         let _ = on_event.send(SearchEvent::ResultBatch(results_batch));
     }
 
-    let _ = on_event.send(SearchEvent::Finished { total_matches });
+    skipped.cloud += skipped_cloud_dirs.get();
+    let _ = on_event.send(SearchEvent::Finished {
+        total_matches,
+        skipped,
+    });
+}
+
+// 내용 검색에서 하위 항목까지 통째로 제외할 폴더를 거른다. 시작 폴더는 사용자가 직접 고른 것이라 제외하지 않는다.
+fn should_descend_for_content(
+    config: &SearchConfig,
+    entry: &DirEntry,
+    skipped_cloud_dirs: &Cell<usize>,
+) -> bool {
+    if entry.depth() == 0 || !entry.file_type().is_dir() {
+        return true;
+    }
+
+    if !config.include_hidden {
+        let name = entry.file_name().to_string_lossy();
+        let is_hidden = match entry.metadata() {
+            Ok(metadata) => is_hidden_entry(&name, &metadata),
+            Err(_) => name.starts_with('.'),
+        };
+        if is_hidden {
+            return false;
+        }
+    }
+
+    if is_provider_dir(entry.path()) {
+        skipped_cloud_dirs.set(skipped_cloud_dirs.get() + 1);
+        return false;
+    }
+
+    true
+}
+
+// 처음 일치한 줄의 번호(1부터)와 표시용으로 줄인 내용을 돌려준다.
+fn find_first_line(text: &str, regex: &Regex) -> Option<(usize, String)> {
+    text.lines().enumerate().find_map(|(index, line)| {
+        regex
+            .find(line)
+            .map(|found| (index + 1, shorten_line(line, found.start())))
+    })
+}
+
+// 한 줄이 수 MB일 수 있어(노트북의 base64, 압축된 JS) 일치 위치 주변만 남긴다.
+// 한글 중간을 자르지 않도록 바이트가 아니라 글자 단위로 센다. match_start는 글자 경계여야 한다.
+pub(super) fn shorten_line(line: &str, match_start: usize) -> String {
+    let start = line[..match_start]
+        .char_indices()
+        .rev()
+        .nth(LINE_TEXT_LEADING_CHARS - 1)
+        .map_or(0, |(index, _)| index);
+    let visible = &line[start..];
+    let end = visible
+        .char_indices()
+        .nth(LINE_TEXT_MAX_CHARS)
+        .map(|(index, _)| index);
+    let text = visible[..end.unwrap_or(visible.len())].trim();
+    let prefix = if start > 0 { "…" } else { "" };
+    let suffix = if end.is_some() { "…" } else { "" };
+    format!("{prefix}{text}{suffix}")
 }
 
 fn should_visit_entry(
@@ -128,6 +257,7 @@ fn should_visit_entry(
         }
     }
 
-    matches_entry_kind(is_dir, &config.entry_kind)
+    // 내용 검색의 대상은 항상 파일이므로 종류 조건을 보지 않는다.
+    (config.is_content_search() || matches_entry_kind(is_dir, &config.entry_kind))
         && matches_extensions(file_name, is_dir, &config.extensions)
 }

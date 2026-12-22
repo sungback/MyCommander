@@ -1,5 +1,6 @@
 import { File, Folder } from "lucide-react";
-import type { SearchResult } from "../../../hooks/useFileSystem";
+import type { SearchResult, SearchSkipped } from "../../../hooks/useFileSystem";
+import { formatSearchSkipped } from "./searchOptions";
 
 // 검색 결과 목록과 선택·작업 버튼 표시 전용 컴포넌트. 상태는 상위 훅이 가진다.
 interface SearchResultsPanelProps {
@@ -10,6 +11,8 @@ interface SearchResultsPanelProps {
   isDeletingSearchResults: boolean;
   searchProgress: string;
   searchError: string | null;
+  searchSkipped: SearchSkipped | null;
+  isSearchCancelled: boolean;
   onSelectAll: () => void;
   onClearSelection: () => void;
   onOpenOperation: (operation: "copy" | "move") => void;
@@ -25,6 +28,8 @@ export const SearchResultsPanel = ({
   isDeletingSearchResults,
   searchProgress,
   searchError,
+  searchSkipped,
+  isSearchCancelled,
   onSelectAll,
   onClearSelection,
   onOpenOperation,
@@ -35,6 +40,17 @@ export const SearchResultsPanel = ({
     {isSearching && searchProgress ? (
       <div className="text-[11px] text-text-secondary truncate mb-2 px-1">
         Scanning: {searchProgress}
+      </div>
+    ) : null}
+
+    {isSearchCancelled ? (
+      <div role="status" className="text-[11px] text-text-secondary mb-2 px-1">
+        Search cancelled. Results may be incomplete.
+      </div>
+    ) : null}
+    {searchSkipped && formatSearchSkipped(searchSkipped) ? (
+      <div role="status" className="text-[11px] text-text-secondary mb-2 px-1">
+        {formatSearchSkipped(searchSkipped)}
       </div>
     ) : null}
 
@@ -114,10 +130,17 @@ export const SearchResultsPanel = ({
               <File size={14} />
             )}
           </span>
-          <span className="truncate">{result.path}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{result.path}</span>
+            {result.line_text !== undefined ? (
+              <span className="block truncate font-mono text-xs text-text-secondary">
+                {result.line_number}: {result.line_text}
+              </span>
+            ) : null}
+          </span>
         </button>
       ))}
-      {!isSearching && searchResults.length === 0 && searchOptionsQuery && !searchError ? (
+      {!isSearching && !isSearchCancelled && searchResults.length === 0 && searchOptionsQuery && !searchError ? (
         <p className="p-2 text-text-secondary text-center text-xs">
           No files found or start typing...
         </p>

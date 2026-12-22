@@ -36,12 +36,15 @@ export const SearchPreviewDialogs: React.FC = () => {
     isSearching,
     searchProgress,
     searchError,
+    searchSkipped,
+    isSearchCancelled,
     setSearchError,
     resetSearchExecution,
     updateSearchOption,
     toggleAdvancedOptions,
     removeResultsFromList,
     handleSearch,
+    handleCancelSearch,
   } = useSearchExecution({
     activePanel,
     fs,
@@ -138,11 +141,14 @@ export const SearchPreviewDialogs: React.FC = () => {
 
                 <SearchQueryBar
                   query={searchOptions.query}
+                  scope={searchOptions.scope}
                   showAdvancedOptions={showAdvancedOptions}
                   isSearching={isSearching}
                   onQueryChange={(query) => updateSearchOption("query", query)}
+                  onScopeChange={(scope) => updateSearchOption("scope", scope)}
                   onToggleAdvancedOptions={toggleAdvancedOptions}
                   onSearch={() => void handleSearch(clearSearchSelection)}
+                  onCancel={handleCancelSearch}
                 />
 
                 {showAdvancedOptions ? (
@@ -160,6 +166,8 @@ export const SearchPreviewDialogs: React.FC = () => {
                   isDeletingSearchResults={isDeletingSearchResults}
                   searchProgress={searchProgress}
                   searchError={searchError}
+                  searchSkipped={searchSkipped}
+                  isSearchCancelled={isSearchCancelled}
                   onSelectAll={selectAllSearchResults}
                   onClearSelection={clearSearchSelection}
                   onOpenOperation={openSearchOperationDialog}

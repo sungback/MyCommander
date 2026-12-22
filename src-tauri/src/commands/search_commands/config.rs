@@ -22,6 +22,11 @@ pub(crate) struct SearchConfig {
 }
 
 impl SearchConfig {
+    /// 이름·경로가 아니라 파일 내용을 찾는 검색인지 여부.
+    pub(crate) fn is_content_search(&self) -> bool {
+        self.scope == "content"
+    }
+
     // 대소문자 무시 검색은 후보도 소문자로 바꿔 비교하므로 쿼리도 같은 방식으로 맞춘다.
     pub(crate) fn normalized_query(&self) -> String {
         if self.case_sensitive {
@@ -76,20 +81,26 @@ fn normalize_extensions(extensions: Option<Vec<String>>) -> Vec<String> {
 }
 
 /// 정규식이 아니거나 컴파일에 실패하면 None. 실패 시 matches_query는 아무것도 매치하지 않는다.
+/// 내용 검색은 일반 검색어도 글자 그대로 찾는 정규식으로 만든다(대소문자 무시와 일치 위치 계산을 한 방식으로 처리).
 pub(crate) fn build_search_regex(query: &str, config: &SearchConfig) -> Option<Regex> {
-    if !config.use_regex {
+    let pattern = if config.use_regex {
+        query.to_string()
+    } else if config.is_content_search() {
+        regex::escape(&config.query)
+    } else {
         return None;
-    }
+    };
 
-    RegexBuilder::new(query)
+    RegexBuilder::new(&pattern)
         .case_insensitive(!config.case_sensitive)
         .build()
         .ok()
 }
 
 /// ";"로 구분한 패턴 중 "*" 또는 "?"가 들어 있는 것만 와일드카드로 쓴다. 없으면 일반 부분 문자열 검색으로 넘어간다.
+/// 내용 검색에서는 "SELECT *" 같은 검색어를 글자 그대로 찾도록 와일드카드를 쓰지 않는다.
 pub(crate) fn build_wildcard_patterns(config: &SearchConfig) -> Vec<Pattern> {
-    if config.use_regex || config.query.is_empty() {
+    if config.use_regex || config.is_content_search() || config.query.is_empty() {
         return Vec::new();
     }
 

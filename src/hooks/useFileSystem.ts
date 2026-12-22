@@ -8,6 +8,7 @@ import {
   searchCommands,
   type SearchEvent,
   type SearchResult,
+  type SearchSkipped,
 } from "./tauriCommands/searchCommands";
 import { syncCommands } from "./tauriCommands/syncCommands";
 import {
@@ -16,7 +17,7 @@ import {
   type ShowContextMenuRequest,
 } from "./tauriCommands/systemCommands";
 
-export type { DriveInfo, SearchEvent, SearchResult, ShowContextMenuRequest };
+export type { DriveInfo, SearchEvent, SearchResult, SearchSkipped, ShowContextMenuRequest };
 
 const fileSystem = {
   ...systemCommands,
