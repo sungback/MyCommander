@@ -74,6 +74,8 @@ const useTauriSignal = (
       isMounted = false;
       cleanup?.();
     };
+    // 다시 구독할 시점은 호출하는 쪽이 dependencies로 정한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, dependencies);
 };
 
@@ -104,6 +106,8 @@ const useTauriEvent = <T,>(
       isMounted = false;
       cleanup?.();
     };
+    // 다시 구독할 시점은 호출하는 쪽이 dependencies로 정한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, dependencies);
 };
 

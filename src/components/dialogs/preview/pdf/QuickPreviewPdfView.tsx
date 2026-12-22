@@ -129,9 +129,10 @@ export const QuickPreviewPdfView: React.FC<QuickPreviewPdfViewProps> = ({
   }, [src, filePath, loadRenderer, readBinary]);
 
   const readyDocument = loadState.kind === "ready" ? loadState.document : null;
-  // 문서마다 동시에 그리는 썸네일 수를 제한한다.
+  // 문서마다 동시에 그리는 썸네일 수를 제한한다. 문서가 바뀌면 제한기도 새로 만든다.
   const limiter = useMemo(
     () => createRenderLimiter(THUMBNAIL_RENDER_CONCURRENCY),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [readyDocument]
   );
   const renderPage = useCallback(

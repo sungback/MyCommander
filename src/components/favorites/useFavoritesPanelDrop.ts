@@ -3,6 +3,9 @@ import { useDragStore } from "../../store/dragStore";
 import { useFavoriteStore } from "../../store/favoriteStore";
 import { showTransientToast } from "../../store/toastStore";
 
+// 렌더마다 새 배열을 만들면 마우스 이벤트를 매번 다시 등록하게 되므로 하나를 함께 쓴다.
+const NO_DIRECTORY_PATHS: string[] = [];
+
 /**
  * 패널 파일을 즐겨찾기 영역으로 끌어다 놓아 폴더를 추가하는 훅.
  * HTML5 drag 이벤트가 아니라 dragStore와 document 마우스 이벤트로 위치를 판별한다.
@@ -15,7 +18,7 @@ export const useFavoritesPanelDrop = () => {
   const isDraggedFolderOverPanelRef = useRef(false);
   const [isDraggedFolderOverPanel, setIsDraggedFolderOverPanel] = useState(false);
 
-  const draggedDirectoryPaths = dragInfo?.directoryPaths ?? [];
+  const draggedDirectoryPaths = dragInfo?.directoryPaths ?? NO_DIRECTORY_PATHS;
   // 폴더가 하나라도 있어야 추가 가능. 파일만 끌면 거부 표시를 한다.
   const canDropDraggedFolders = dragInfo !== null && draggedDirectoryPaths.length > 0;
   const isInvalidExternalDrop = dragInfo !== null && draggedDirectoryPaths.length === 0;

@@ -53,25 +53,23 @@ export const useSyncDialogState = ({
   // 초기화 전에 시작한 비교의 늦은 결과를 버리기 위한 번호
   const analysisRunRef = useRef(0);
 
+  // 패널 객체 전체를 의존성에 넣으면 커서만 움직여도 비교 결과가 초기화되므로 필요한 경로만 꺼낸다.
+  const leftAccessPath = getPanelAccessPath(leftPanel);
+  const rightAccessPath = getPanelAccessPath(rightPanel);
+
   // 열릴 때(또는 패널 경로가 바뀔 때) 패널의 실제 접근 경로로 입력과 이전 결과를 초기화
   useEffect(() => {
     analysisRunRef.current += 1;
     if (openDialog === "sync") {
-      setLeftPath(getPanelAccessPath(leftPanel));
-      setRightPath(getPanelAccessPath(rightPanel));
+      setLeftPath(leftAccessPath);
+      setRightPath(rightAccessPath);
       setStage("paths");
       setError(null);
       setSyncItems([]);
       setSkippedEntries([]);
       setExecuting(false);
     }
-  }, [
-    leftPanel.currentPath,
-    leftPanel.resolvedPath,
-    openDialog,
-    rightPanel.currentPath,
-    rightPanel.resolvedPath,
-  ]);
+  }, [leftAccessPath, openDialog, rightAccessPath]);
 
   const handleStartAnalysis = async () => {
     if (!leftPath || !rightPath) {

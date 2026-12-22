@@ -1,5 +1,5 @@
 // 파일 목록의 키보드 조작: 방향키 이동·Shift 범위 선택, Insert/Space 선택, Enter 열기, 전체 선택, 타입어헤드 검색.
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, type KeyboardEvent } from "react";
 import type { DirectorySizeStatus, PanelId } from "../../types/file";
 import {
   cancelManualDirectorySizeScan,
@@ -70,24 +70,24 @@ export const useFileListKeyboard = ({
   const searchStringRef = useRef("");
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const clearTypeAheadTimeout = () => {
+  const clearTypeAheadTimeout = useCallback(() => {
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
       searchTimeoutRef.current = null;
     }
-  };
+  }, []);
 
-  const resetTypeAhead = () => {
+  const resetTypeAhead = useCallback(() => {
     searchStringRef.current = "";
     clearTypeAheadTimeout();
-  };
+  }, [clearTypeAheadTimeout]);
 
   // 폴더·숨김 파일 표시가 바뀌면 이전 검색어가 새 목록에 남지 않게 한다.
   useEffect(() => {
     resetTypeAhead();
-  }, [currentPath, showHiddenFiles]);
+  }, [currentPath, resetTypeAhead, showHiddenFiles]);
 
-  useEffect(() => resetTypeAhead, []);
+  useEffect(() => resetTypeAhead, [resetTypeAhead]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!isActivePanel) return;

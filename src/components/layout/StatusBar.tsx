@@ -126,6 +126,10 @@ export const StatusBar: React.FC = () => {
     })
   );
 
+  // 패널 객체 전체를 의존성에 넣으면 커서만 움직여도 다시 조회하므로 필요한 경로만 꺼낸다.
+  const leftAccessPath = getPanelAccessPath(leftPanel);
+  const rightAccessPath = getPanelAccessPath(rightPanel);
+
   // 경로가 바뀌거나 파일 수가 변하면 여유 공간을 다시 조회한다.
   // cancelled로 늦게 도착한 이전 경로의 응답이 최신 값을 덮어쓰지 않게 한다.
   useEffect(() => {
@@ -133,7 +137,7 @@ export const StatusBar: React.FC = () => {
 
     setAvailableSpace((current) => ({ ...current, left: undefined }));
 
-    void getAvailableSpace(getPanelAccessPath(leftPanel)).then((space) => {
+    void getAvailableSpace(leftAccessPath).then((space) => {
       if (!cancelled) {
         setAvailableSpace((current) => ({ ...current, left: space }));
       }
@@ -142,14 +146,14 @@ export const StatusBar: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [getAvailableSpace, leftPanel.currentPath, leftPanel.resolvedPath, leftPanel.files.length]);
+  }, [getAvailableSpace, leftAccessPath, leftPanel.files.length]);
 
   useEffect(() => {
     let cancelled = false;
 
     setAvailableSpace((current) => ({ ...current, right: undefined }));
 
-    void getAvailableSpace(getPanelAccessPath(rightPanel)).then((space) => {
+    void getAvailableSpace(rightAccessPath).then((space) => {
       if (!cancelled) {
         setAvailableSpace((current) => ({ ...current, right: space }));
       }
@@ -158,7 +162,7 @@ export const StatusBar: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [getAvailableSpace, rightPanel.currentPath, rightPanel.resolvedPath, rightPanel.files.length]);
+  }, [getAvailableSpace, rightAccessPath, rightPanel.files.length]);
 
   return (
     <div className="w-full shrink-0 border-t border-border-color bg-bg-secondary">

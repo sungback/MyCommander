@@ -83,6 +83,7 @@ export const useBackgroundDirSizes = ({
   updateEntrySizeProgress,
 }: UseBackgroundDirSizesProps) => {
   const fs = useFileSystem();
+  const { cancelDirSizeScan } = fs;
   // 스캔 ID 중복을 피하기 위한 일련번호(패널·시각과 함께 사용).
   const scanCounterRef = useRef(0);
   // 이미 정확 계산을 시도한 항목 키. 같은 상태로 반복 스캔하지 않게 한다(경로·탭이 바뀌면 초기화).
@@ -102,12 +103,12 @@ export const useBackgroundDirSizes = ({
   useEffect(() => {
     const previousScheduler = backgroundSchedulerRef.current;
     for (const scanId of previousScheduler.activeExactScans.keys()) {
-      void fs.cancelDirSizeScan(scanId);
+      void cancelDirSizeScan(scanId);
     }
 
     backgroundSchedulerRef.current = createScheduler();
     // lastUpdated(파일 변경 감시)로는 진행 중인 스캔을 취소하지 않는다. 경로·탭이 바뀔 때만 초기화한다.
-  }, [activeTabId, currentPath, panelId]);
+  }, [activeTabId, cancelDirSizeScan, currentPath, panelId]);
 
   useEffect(() => {
     // 패널이 새로고침되면 완료/실패로 기록된 항목을 다시 시도할 수 있게 한다. 진행 중인 스캔은 유지한다.

@@ -218,6 +218,7 @@ export const useFileListDrag = ({
     panelId,
     resetDragInteraction,
     setDragInfo,
+    updateDropUiState,
     visibleRows,
     containerRef,
   ]);
