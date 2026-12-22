@@ -312,22 +312,34 @@ mod content_search {
     }
 
     #[test]
-    fn does_not_enter_hidden_or_cloud_folders() {
+    fn does_not_enter_hidden_folders_unless_requested() {
         let dir = temp_dir();
         write_file(&dir, ".git/config", b"needle");
-        write_file(&dir, "Library/CloudStorage/Drive/a.txt", b"needle");
         write_file(&dir, "ok.txt", b"needle");
 
         let mut options = input("content", "needle");
         options.include_hidden = Some(false);
-        let (results, finished) = run(&dir, options, None);
 
-        assert_eq!(names(&results), ["ok.txt"]);
-        assert_eq!(finished["skipped"]["cloud"], 1);
+        assert_eq!(names(&run(&dir, options, None).0), ["ok.txt"]);
         assert_eq!(
             names(&run(&dir, input("content", "needle"), None).0),
             ["config", "ok.txt"]
         );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // CloudStorage는 macOS에만 있는 폴더라 "/" 구분자로 판별한다. Windows는 파일 속성으로 거른다.
+    #[cfg(unix)]
+    #[test]
+    fn does_not_enter_cloud_folders() {
+        let dir = temp_dir();
+        write_file(&dir, "Library/CloudStorage/Drive/a.txt", b"needle");
+        write_file(&dir, "ok.txt", b"needle");
+
+        let (results, finished) = run(&dir, input("content", "needle"), None);
+
+        assert_eq!(names(&results), ["ok.txt"]);
+        assert_eq!(finished["skipped"]["cloud"], 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
