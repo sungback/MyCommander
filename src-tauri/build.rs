@@ -28,6 +28,7 @@ fn main() {
         "check_copy_conflicts",
         "check_transfer_space",
         "extract_zip",
+        "extract_zip_entries",
         "create_zip",
         "create_zip_from_paths",
         "cancel_zip_operation",

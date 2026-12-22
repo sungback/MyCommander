@@ -77,6 +77,7 @@ export const createMockInvoke = () =>
       case 'copy_files':          return Promise.resolve(undefined);
       case 'move_files':          return Promise.resolve(undefined);
       case 'extract_zip':         return Promise.resolve('/home/user/archive');
+      case 'extract_zip_entries': return Promise.resolve('/home/user/archive');
       case 'create_zip':          return Promise.resolve('/home/user/Downloads.zip');
       case 'read_file_content':   return Promise.resolve('file content here');
       case 'read_file_binary':    return Promise.resolve(new ArrayBuffer(0));

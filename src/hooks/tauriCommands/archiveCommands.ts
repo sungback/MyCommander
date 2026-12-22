@@ -1,9 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ZipArchivePreview } from "../../types/zipPreview";
+import type { ZipArchivePreview, ZipEntrySelection } from "../../types/zipPreview";
 
 export const archiveCommands = {
   extractZip: async (path: string): Promise<string> => {
     return await invoke<string>("extract_zip", { path });
+  },
+
+  extractZipEntries: async (
+    path: string,
+    targetDir: string,
+    entries: ZipEntrySelection[]
+  ): Promise<string> => {
+    return await invoke<string>("extract_zip_entries", {
+      path,
+      target_dir: targetDir,
+      entries,
+    });
   },
 
   createZip: async (path: string): Promise<string> => {

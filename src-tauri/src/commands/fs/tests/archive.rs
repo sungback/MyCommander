@@ -1,8 +1,8 @@
 use super::super::archive::{
-    decode_zip_entry_name, extract_zip_archive, extract_zip_entries_native,
-    flatten_matching_archive_root_dir, get_hidden_temp_archive_path, get_unique_archive_path,
-    get_unique_archive_path_named, get_unique_extraction_dir, preview_zip_archive_sync,
-    safe_enclosed_path, validate_zip_source_directory,
+    decode_zip_entry_name, extract_selected_zip_entries, extract_zip_archive,
+    extract_zip_entries_native, flatten_matching_archive_root_dir, get_hidden_temp_archive_path,
+    get_unique_archive_path, get_unique_archive_path_named, get_unique_extraction_dir,
+    preview_zip_archive_sync, safe_enclosed_path, validate_zip_source_directory, ZipEntrySelection,
 };
 use super::create_test_dir;
 use std::fs;
@@ -416,4 +416,125 @@ fn test_safe_enclosed_path_validation() {
     assert_eq!(safe_enclosed_path(""), None);
     assert_eq!(safe_enclosed_path("."), None);
     assert_eq!(safe_enclosed_path("null\0byte.txt"), None);
+}
+
+// 미리보기 목록에서 이름으로 순번을 찾아 선택 목록을 만든다.
+fn select_entries(archive: &Path, names: &[&str]) -> Vec<ZipEntrySelection> {
+    let preview = preview_zip_archive_sync(archive.to_str().unwrap()).unwrap();
+    names
+        .iter()
+        .map(|name| ZipEntrySelection {
+            index: preview
+                .entries
+                .iter()
+                .position(|e| e.path == *name)
+                .unwrap(),
+            path: (*name).to_string(),
+        })
+        .collect()
+}
+
+fn extract_selected(
+    archive: &Path,
+    target: &Path,
+    entries: &[ZipEntrySelection],
+) -> Result<String, String> {
+    extract_selected_zip_entries(archive.to_str().unwrap(), target.to_str().unwrap(), entries)
+}
+
+#[test]
+fn extract_selected_writes_only_chosen_entries_into_new_folder() {
+    let tmp = create_test_dir("extract_selected_basic");
+    let archive = tmp.join("lecture.zip");
+    create_test_zip_archive(
+        &archive,
+        &[
+            ("data/분석.txt", b"a"),
+            ("data/skip.txt", b"b"),
+            ("top.txt", b"c"),
+        ],
+        &["empty"],
+    );
+    let target = tmp.join("out");
+    fs::create_dir_all(target.join("lecture")).unwrap();
+    fs::write(target.join("lecture/keep.txt"), b"keep").unwrap();
+
+    let entries = select_entries(&archive, &["data/분석.txt", "empty/"]);
+    let result = extract_selected(&archive, &target, &entries).unwrap();
+
+    let output = target.join("lecture 2");
+    assert_eq!(Path::new(&result), output);
+    assert_eq!(fs::read(output.join("data/분석.txt")).unwrap(), b"a");
+    assert!(output.join("empty").is_dir());
+    assert!(!output.join("data/skip.txt").exists());
+    assert!(!output.join("top.txt").exists());
+    assert_eq!(fs::read(target.join("lecture/keep.txt")).unwrap(), b"keep");
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn extract_selected_rejects_bad_selection_without_creating_folder() {
+    let tmp = create_test_dir("extract_selected_reject");
+    let archive = tmp.join("data.zip");
+    create_test_zip_archive(&archive, &[("a.txt", b"a")], &[]);
+    let selection = |index: usize, path: &str| ZipEntrySelection {
+        index,
+        path: path.to_string(),
+    };
+
+    assert!(extract_selected(&archive, &tmp, &[]).is_err());
+    assert!(extract_selected(&archive, &tmp, &[selection(5, "a.txt")]).is_err());
+    assert!(extract_selected(&archive, &tmp, &[selection(0, "b.txt")]).is_err());
+    assert!(!tmp.join("data").exists());
+
+    let unsafe_archive = tmp.join("bad.zip");
+    create_test_zip_archive(
+        &unsafe_archive,
+        &[("ok.txt", b"a"), ("../x.txt", b"b")],
+        &[],
+    );
+    let error = extract_selected(&unsafe_archive, &tmp, &[selection(0, "ok.txt")]).unwrap_err();
+    assert!(error.contains("unsafe path entry"));
+    assert!(!tmp.join("bad").exists());
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn extract_selected_rejects_symlink_entry() {
+    let tmp = create_test_dir("extract_selected_link");
+    fs::create_dir_all(&tmp).unwrap();
+    let archive = tmp.join("links.zip");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+    zip.add_symlink(
+        "link",
+        "/etc/hosts",
+        zip::write::SimpleFileOptions::default(),
+    )
+    .unwrap();
+    zip.finish().unwrap();
+
+    let entries = select_entries(&archive, &["link"]);
+    let error = extract_selected(&archive, &tmp, &entries).unwrap_err();
+
+    assert!(error.contains("Symbolic links"));
+    assert!(!tmp.join("links").exists());
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn extract_selected_removes_new_folder_when_names_collide() {
+    let tmp = create_test_dir("extract_selected_collide");
+    let archive = tmp.join("dup.zip");
+    // "./a.txt"와 "a.txt"는 이름은 달라도 같은 파일 경로가 된다.
+    create_test_zip_archive(&archive, &[("a.txt", b"1"), ("./a.txt", b"2")], &[]);
+
+    let entries = select_entries(&archive, &["a.txt", "./a.txt"]);
+    assert!(extract_selected(&archive, &tmp, &entries).is_err());
+    assert!(!tmp.join("dup").exists());
+    assert!(archive.exists());
+
+    let _ = fs::remove_dir_all(&tmp);
 }

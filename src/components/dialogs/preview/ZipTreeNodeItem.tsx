@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatSize } from "../../../utils/format";
 import type { TreeNode } from "./zipTree";
+import { ZipSelectCheckbox, type ZipSelection } from "./ZipSelectCheckbox";
 
 /** 폴더 여부와 확장자에 따라 아이콘을 고른다. 모르는 확장자는 기본 파일 아이콘이다. */
 export const getFileIcon = (fileName: string, isDir: boolean, isExpanded?: boolean) => {
@@ -95,6 +96,8 @@ export interface ZipTreeNodeProps {
   depth: number;
   searchQuery: string;
   expandAllSignal: { expanded: boolean; id: number } | null;
+  // 없으면 체크박스를 그리지 않는다.
+  selection?: ZipSelection;
 }
 
 /** 트리 노드를 재귀적으로 그린다. 처음에는 깊이 2 미만만 펼쳐 둔다. */
@@ -103,6 +106,7 @@ export const ZipTreeNodeItem: React.FC<ZipTreeNodeProps> = ({
   depth,
   searchQuery,
   expandAllSignal,
+  selection,
 }) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(depth < 2);
 
@@ -161,6 +165,14 @@ export const ZipTreeNodeItem: React.FC<ZipTreeNodeProps> = ({
             <span className="w-4" />
           )}
 
+          {selection && (
+            <ZipSelectCheckbox
+              indices={node.entryIndices}
+              name={node.name}
+              selection={selection}
+            />
+          )}
+
           {getFileIcon(node.name, node.isDir, isExpanded)}
 
           <span
@@ -199,6 +211,7 @@ export const ZipTreeNodeItem: React.FC<ZipTreeNodeProps> = ({
               depth={depth + 1}
               searchQuery={searchQuery}
               expandAllSignal={expandAllSignal}
+              selection={selection}
             />
           ))}
         </div>

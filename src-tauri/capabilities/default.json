@@ -40,6 +40,7 @@
     "allow-check-copy-conflicts",
     "allow-check-transfer-space",
     "allow-extract-zip",
+    "allow-extract-zip-entries",
     "allow-create-zip",
     "allow-create-zip-from-paths",
     "allow-cancel-zip-operation",

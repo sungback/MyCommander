@@ -25,6 +25,14 @@ pub(crate) fn get_unique_extraction_dir(archive_path: &Path) -> Result<PathBuf, 
         .filter(|name| !name.is_empty())
         .unwrap_or("Archive");
 
+    get_unique_extraction_dir_in(parent_dir, stem)
+}
+
+/// `parent_dir` 안에서 아직 없는 해제 폴더 경로를 고른다.
+pub(crate) fn get_unique_extraction_dir_in(
+    parent_dir: &Path,
+    stem: &str,
+) -> Result<PathBuf, String> {
     let initial_target = parent_dir.join(stem);
     if !initial_target.exists() {
         return Ok(initial_target);
@@ -38,8 +46,8 @@ pub(crate) fn get_unique_extraction_dir(archive_path: &Path) -> Result<PathBuf, 
     }
 
     Err(format!(
-        "Could not find a unique extraction directory for {}",
-        archive_path.display()
+        "Could not find a unique extraction directory for {stem} in {}",
+        parent_dir.display()
     ))
 }
 

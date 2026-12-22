@@ -201,4 +201,19 @@ describe("QuickPreviewDialog status messages", () => {
     expect(await screen.findByText("이미지를 불러오지 못했습니다")).toBeInTheDocument();
     expect(screen.getByText("Permission denied")).toBeInTheDocument();
   });
+
+  it("ZIP 선택 컨트롤의 Space는 미리보기를 닫지 않는다", () => {
+    mockLoadPreviewForPath.mockResolvedValue({ type: "unsupported" });
+    render(<QuickPreviewDialog />);
+    const control = document.createElement("input");
+    control.setAttribute("data-zip-select", "");
+    document.body.appendChild(control);
+
+    fireEvent.keyDown(control, { key: " ", code: "Space" });
+    expect(useDialogStore.getState().openDialog).toBe("preview");
+
+    control.remove();
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    expect(useDialogStore.getState().openDialog).toBeNull();
+  });
 });

@@ -8,6 +8,10 @@ export interface TreeNode {
   compressedSize: number;
   modified?: string | null;
   children: Map<string, TreeNode>;
+  // 이 경로 자체를 가리키는 entries 순번(폴더 항목이 없는 ZIP의 폴더는 비어 있다).
+  ownIndices: number[];
+  // 자신과 모든 하위 항목의 순번. 선택 체크에 쓴다.
+  entryIndices: number[];
 }
 
 export const buildTree = (entries: ZipEntryPreview[]): TreeNode => {
@@ -18,10 +22,13 @@ export const buildTree = (entries: ZipEntryPreview[]): TreeNode => {
     size: 0,
     compressedSize: 0,
     children: new Map(),
+    ownIndices: [],
+    entryIndices: [],
   };
 
-  for (const entry of entries) {
-    const parts = entry.path.replace(/\/$/, "").split("/");
+  for (const [index, entry] of entries.entries()) {
+    // 역슬래시로 저장한 Windows 아카이브도 폴더 구조로 묶는다.
+    const parts = entry.path.replace(/\\/g, "/").replace(/\/$/, "").split("/");
     let current = root;
 
     for (let i = 0; i < parts.length; i++) {
@@ -39,6 +46,8 @@ export const buildTree = (entries: ZipEntryPreview[]): TreeNode => {
           compressedSize: isLast ? entry.compressedSize : 0,
           modified: isLast ? entry.modified : undefined,
           children: new Map(),
+          ownIndices: [],
+          entryIndices: [],
         };
         current.children.set(part, child);
       } else if (isLast && !entry.isDir) {
@@ -49,6 +58,7 @@ export const buildTree = (entries: ZipEntryPreview[]): TreeNode => {
       }
       current = child;
     }
+    current.ownIndices.push(index);
   }
 
   // Calculate cumulative sizes for directory nodes
@@ -68,5 +78,15 @@ export const buildTree = (entries: ZipEntryPreview[]): TreeNode => {
   };
 
   calcSizes(root);
+
+  const collectIndices = (node: TreeNode): number[] => {
+    node.entryIndices = [...node.ownIndices];
+    for (const child of node.children.values()) {
+      for (const index of collectIndices(child)) node.entryIndices.push(index);
+    }
+    return node.entryIndices;
+  };
+
+  collectIndices(root);
   return root;
 };

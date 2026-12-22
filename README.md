@@ -78,6 +78,8 @@ The 명령 > 선택 도구 menu (Commands > Selection Tools) and the Command Pal
 
 PDF and PPTX previews show thumbnails on the left and the current page. Move with the arrow keys or PageUp/PageDown, and jump to the first or last page with Home/End. Charts, videos, and some images in PPTX appear as placeholders, and you can switch to the text view from the toolbar.
 
+In a ZIP preview, check files or folders and click "반대 패널에 풀기" (extract to the other panel). Only the checked entries are extracted, keeping their structure, into a new folder named after the archive (`name 2` if it exists). Existing files are never overwritten, nothing is extracted if the selection contains a symbolic link, and extracted files get the current modification time.
+
 Folder sizes are marked by a symbol: no symbol (exact), `≥` (a lower bound that leaves out items that cannot be accessed), `+` (still being calculated, or some items failed to read), `~` (estimate), `-` (unknown). Calculating a folder size also stores the sizes of folders two levels below it. Sizes are apparent sizes in 1024-based units, so they can differ from the disk usage Finder shows, and other volumes and symlink targets are excluded from the total.
 
 In folder synchronization, files with the same modified time but a different size are shown as `Different` and you have to choose the direction yourself. `All →` / `All ←` apply only to difference items whose direction is `skip`. When the same path is a file on one side and a folder on the other (`Type Mismatch`), the item is not synchronized.

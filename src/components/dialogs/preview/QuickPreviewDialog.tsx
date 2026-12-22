@@ -10,6 +10,7 @@ import {
   QuickPreviewHeader,
 } from "./QuickPreviewDialogViews";
 import { useQuickPreviewState } from "./useQuickPreviewState";
+import { useZipExtraction } from "./useZipExtraction";
 
 /** Space로 여는 빠른 미리보기 다이얼로그. 열림 여부는 dialogStore의 "preview" 대상으로 결정한다. */
 export const QuickPreviewDialog: React.FC = () => {
@@ -27,6 +28,7 @@ export const QuickPreviewDialog: React.FC = () => {
     canToggleSource,
     toggleSource,
   } = useQuickPreviewState({ isOpen, filePath });
+  const extractZipEntries = useZipExtraction(filePath);
   // 닫힐 때 dialogTarget이 이미 비어 있어도 포커스를 돌려줄 패널 id를 기억해 둔다.
   const lastTargetPanelRef = useRef<string | null>(null);
 
@@ -43,6 +45,10 @@ export const QuickPreviewDialog: React.FC = () => {
 
     // 패널의 키 처리보다 먼저 받도록 아래에서 capture 단계로 등록한다. 여기서 Space를 닫기 키로 소비한다.
     const handleKeyDown = (event: KeyboardEvent) => {
+      // ZIP 선택 체크박스·버튼의 Space는 닫기가 아니라 조작 키다.
+      if (event.target instanceof Element && event.target.closest("[data-zip-select]")) {
+        return;
+      }
       if (event.key === " " || event.code === "Space") {
         event.preventDefault();
         event.stopPropagation();
@@ -99,6 +105,7 @@ export const QuickPreviewDialog: React.FC = () => {
             showSource={showSource}
             sourceHighlightHtml={sourceHighlightHtml}
             sourceHighlightError={sourceHighlightError}
+            onExtractZipEntries={extractZipEntries}
           />
           <QuickPreviewFooter filePath={filePath} />
         </Dialog.Content>

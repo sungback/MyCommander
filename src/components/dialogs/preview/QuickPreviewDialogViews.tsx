@@ -15,6 +15,7 @@ import { useFileSystem } from "../../../hooks/useFileSystem";
 import { getExtension, getImageMimeType } from "./quickPreviewFileTypes";
 import { QuickPreviewJsonView } from "./QuickPreviewJsonView";
 import { QuickPreviewZipView } from "./QuickPreviewZipView";
+import type { ZipEntrySelection } from "../../../types/zipPreview";
 import { QuickPreviewPdfView } from "./pdf/QuickPreviewPdfView";
 import { QuickPreviewPptxView } from "./pptx/QuickPreviewPptxView";
 import type { PreviewState } from "./quickPreviewLoader";
@@ -265,6 +266,7 @@ interface QuickPreviewBodyProps {
   sourceHighlightHtml: string | null;
   sourceHighlightError: string | null;
   readFileBinary?: (path: string) => Promise<ArrayBuffer>;
+  onExtractZipEntries?: (entries: ZipEntrySelection[]) => Promise<void>;
 }
 
 /** 미리보기 종류에 따라 이미지·영상·PDF·PPTX·렌더링 결과·텍스트 화면 중 하나를 고른다. */
@@ -277,6 +279,7 @@ export const QuickPreviewBody: React.FC<QuickPreviewBodyProps> = ({
   sourceHighlightHtml,
   sourceHighlightError,
   readFileBinary,
+  onExtractZipEntries,
 }) => (
   <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
     {previewStatus && <QuickPreviewStatusView status={previewStatus} />}
@@ -321,7 +324,11 @@ export const QuickPreviewBody: React.FC<QuickPreviewBodyProps> = ({
 
     {preview.type === "rendered" && !showSource && (
       preview.renderExt === "zip" && preview.archive ? (
-        <QuickPreviewZipView archive={preview.archive} />
+        <QuickPreviewZipView
+          key={filePath}
+          archive={preview.archive}
+          onExtract={onExtractZipEntries}
+        />
       ) : preview.renderedHtml ? (
         <iframe
           srcDoc={preview.renderedHtml}

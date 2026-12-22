@@ -1,4 +1,4 @@
-// ZIP 아카이브 목록 뷰. 트리 보기와 정렬 가능한 표 보기를 제공하며, 백엔드가 준 목록만 보여 줄 뿐 압축을 풀지 않는다.
+// ZIP 아카이브 목록 뷰. 트리 보기와 정렬 가능한 표 보기를 제공하며, 항목을 골라 해제를 요청할 수 있다(실행은 상위에서 한다).
 import React, { useMemo, useState, useCallback } from "react";
 import {
   Archive,
@@ -7,18 +7,22 @@ import {
   ArrowUpDown,
   Check,
   Copy,
+  FolderOutput,
   List,
   ListTree,
   Search,
   X,
 } from "lucide-react";
-import type { ZipArchivePreview } from "../../../types/zipPreview";
+import type { ZipArchivePreview, ZipEntrySelection } from "../../../types/zipPreview";
 import { formatSize } from "../../../utils/format";
-import { buildTree } from "./zipTree";
+import { buildTree, type TreeNode } from "./zipTree";
+import { ZipSelectCheckbox, type ZipSelection } from "./ZipSelectCheckbox";
 import { ZipTreeNodeItem, getFileIcon } from "./ZipTreeNodeItem";
 
 interface QuickPreviewZipViewProps {
   archive: ZipArchivePreview;
+  // 주어지면 체크박스와 풀기 버튼을 보여 준다.
+  onExtract?: (entries: ZipEntrySelection[]) => Promise<void>;
 }
 
 type ViewMode = "tree" | "table";
@@ -31,6 +35,7 @@ type SortDirection = "asc" | "desc";
 /** ZIP 미리보기 화면. archive.entries를 트리 또는 표로 보여 주고 이름 검색을 지원한다. */
 export const QuickPreviewZipView: React.FC<QuickPreviewZipViewProps> = ({
   archive,
+  onExtract,
 }) => {
   const [viewMode, setViewMode] = useState<ViewMode>("tree");
   const [searchQuery, setSearchQuery] = useState("");
@@ -59,10 +64,60 @@ export const QuickPreviewZipView: React.FC<QuickPreviewZipViewProps> = ({
     return buildTree(archive.entries);
   }, [archive.entries]);
 
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set<number>());
+  const [isExtracting, setIsExtracting] = useState(false);
+
+  // 모두 고른 상태면 해제하고, 아니면 모두 고른다.
+  const toggle = useCallback((indices: number[]) => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      const allSelected = indices.every((index) => previous.has(index));
+      for (const index of indices) {
+        if (allSelected) next.delete(index);
+        else next.add(index);
+      }
+      return next;
+    });
+  }, []);
+
+  const selection: ZipSelection | undefined = onExtract
+    ? { selected, toggle }
+    : undefined;
+
+  // 표의 폴더 행도 하위 항목까지 고르도록 순번별 선택 범위를 미리 만든다.
+  const indicesByEntry = useMemo(() => {
+    const result = new Map<number, number[]>();
+    const visit = (node: TreeNode) => {
+      for (const index of node.ownIndices) result.set(index, node.entryIndices);
+      node.children.forEach(visit);
+    };
+    visit(treeRoot);
+    return result;
+  }, [treeRoot]);
+
+  const selectedFileCount = [...selected].filter(
+    (index) => !archive.entries[index]?.isDir
+  ).length;
+
+  const handleExtract = async () => {
+    if (!onExtract) return;
+    setIsExtracting(true);
+    try {
+      await onExtract(
+        [...selected]
+          .sort((a, b) => a - b)
+          .map((index) => ({ index, path: archive.entries[index].path }))
+      );
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
   // Filtered & sorted flat list for Table view
   // 검색은 경로 부분 일치(대소문자 무시)이며 표 보기에만 적용된다. 트리 보기의 필터링은 ZipTreeNodeItem이 한다.
   const filteredAndSortedEntries = useMemo(() => {
-    let list = archive.entries;
+    // 정렬·필터 전에 ZIP 안의 순번을 붙인다.
+    let list = archive.entries.map((entry, index) => ({ ...entry, index }));
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -176,6 +231,35 @@ export const QuickPreviewZipView: React.FC<QuickPreviewZipViewProps> = ({
 
         {/* Controls */}
         <div className="flex items-center gap-1.5 shrink-0">
+          {onExtract && selected.size > 0 && (
+            <div className="flex items-center gap-1 mr-1">
+              <button
+                data-zip-select
+                onClick={() => void handleExtract()}
+                disabled={isExtracting}
+                className="flex items-center gap-1 px-2.5 py-1 text-xs rounded bg-accent-color text-white disabled:opacity-50"
+                title="선택한 항목을 반대 패널의 새 폴더에 풀기"
+              >
+                <FolderOutput size={12} />
+                <span>
+                  {isExtracting
+                    ? "푸는 중..."
+                    : `반대 패널에 풀기 (${
+                        selectedFileCount > 0
+                          ? `파일 ${selectedFileCount}개`
+                          : `폴더 ${selected.size}개`
+                      })`}
+                </span>
+              </button>
+              <button
+                data-zip-select
+                onClick={() => setSelected(new Set<number>())}
+                className="px-2 py-1 text-xs rounded border border-border-color text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
+              >
+                선택 해제
+              </button>
+            </div>
+          )}
           {viewMode === "tree" && (
             <div className="flex items-center gap-1 mr-1">
               <button
@@ -275,6 +359,7 @@ export const QuickPreviewZipView: React.FC<QuickPreviewZipViewProps> = ({
                   depth={0}
                   searchQuery={searchQuery}
                   expandAllSignal={expandAllSignal}
+                  selection={selection}
                 />
               ))}
           </div>
@@ -335,11 +420,18 @@ export const QuickPreviewZipView: React.FC<QuickPreviewZipViewProps> = ({
                 ) : (
                   filteredAndSortedEntries.map((entry) => (
                     <tr
-                      key={entry.path}
+                      key={entry.index}
                       className="hover:bg-bg-hover/60 transition-colors"
                     >
                       <td className="py-1.5 px-4 truncate max-w-xs md:max-w-md">
                         <div className="flex items-center gap-1.5 min-w-0">
+                          {selection && (
+                            <ZipSelectCheckbox
+                              indices={indicesByEntry.get(entry.index) ?? [entry.index]}
+                              name={entry.path}
+                              selection={selection}
+                            />
+                          )}
                           {getFileIcon(entry.name, entry.isDir)}
                           <span
                             className={

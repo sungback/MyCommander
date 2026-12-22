@@ -1,6 +1,7 @@
 // ZIP 압축·해제·미리보기 Tauri 명령 진입점. 실제 처리는 하위 모듈(create/extract/preview/paths)이 맡는다.
 mod create;
 mod extract;
+mod extract_selected;
 mod paths;
 mod preview;
 mod process;
@@ -11,6 +12,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use create::{create_zip_archive, create_zip_archive_from_paths};
 pub(crate) use extract::extract_zip_archive;
+pub(crate) use extract_selected::extract_selected_zip_entries;
+pub use extract_selected::ZipEntrySelection;
 pub(crate) use preview::preview_zip_archive_sync;
 pub use preview::ZipArchivePreview;
 #[allow(unused_imports)]
@@ -63,6 +66,17 @@ fn end_zip_operation(cancel_flag: &Arc<AtomicBool>) {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn extract_zip(path: String) -> Result<String, String> {
     tokio::task::spawn_blocking(move || extract_zip_archive(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn extract_zip_entries(
+    path: String,
+    target_dir: String,
+    entries: Vec<ZipEntrySelection>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || extract_selected_zip_entries(&path, &target_dir, &entries))
         .await
         .map_err(|e| e.to_string())?
 }

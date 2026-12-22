@@ -65,6 +65,7 @@ pub fn run() {
             commands::fs::operations::copy::check_copy_conflicts,
             commands::fs::operations::copy_space::check_transfer_space,
             commands::fs::archive::extract_zip,
+            commands::fs::archive::extract_zip_entries,
             commands::fs::archive::create_zip,
             commands::fs::archive::create_zip_from_paths,
             commands::fs::archive::cancel_zip_operation,

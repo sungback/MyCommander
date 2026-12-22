@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-extract-zip-entries"
+description = "Enables the extract_zip_entries command without any pre-configured scope."
+commands.allow = ["extract_zip_entries"]
+
+[[permission]]
+identifier = "deny-extract-zip-entries"
+description = "Denies the extract_zip_entries command without any pre-configured scope."
+commands.deny = ["extract_zip_entries"]

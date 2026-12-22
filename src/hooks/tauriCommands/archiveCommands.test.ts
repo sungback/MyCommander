@@ -57,6 +57,19 @@ describe('archiveCommands', () => {
     });
   });
 
+  describe('extractZipEntries', () => {
+    it('passes snake_case target_dir to extract_zip_entries', async () => {
+      mockInvoke.mockResolvedValue('/out/a');
+      const entries = [{ index: 0, path: 'a.txt' }];
+      await archiveCommands.extractZipEntries('/a.zip', '/out', entries);
+      expect(mockInvoke).toHaveBeenCalledWith('extract_zip_entries', {
+        path: '/a.zip',
+        target_dir: '/out',
+        entries,
+      });
+    });
+  });
+
   describe('previewZipArchive', () => {
     it('calls invoke with preview_zip_archive and returns preview data', async () => {
       const mockPreview = {
