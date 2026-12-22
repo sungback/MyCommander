@@ -148,6 +148,11 @@ pub(crate) fn decode_zip_entry_name(raw: &[u8], fallback: &str) -> String {
 /// 항목 이름이 해제 폴더 밖을 가리키지 않을 때만 상대 경로로 돌려준다.
 /// NUL 문자, 절대 경로·드라이브 접두사, 루트 위로 올라가는 `..`는 거부하고, 역슬래시는 `/`로 바꿔 검사한다.
 pub(crate) fn safe_enclosed_path(decoded_name: &str) -> Option<PathBuf> {
+    enclosed_path(decoded_name, cfg!(windows))
+}
+
+// `windows`를 인자로 받아 다른 OS에서도 Windows 규칙을 시험할 수 있게 한다.
+fn enclosed_path(decoded_name: &str, windows: bool) -> Option<PathBuf> {
     if decoded_name.contains('\0') {
         return None;
     }
@@ -161,6 +166,10 @@ pub(crate) fn safe_enclosed_path(decoded_name: &str) -> Option<PathBuf> {
             std::path::Component::Prefix(_) | std::path::Component::RootDir => return None,
             std::path::Component::ParentDir => depth = depth.checked_sub(1)?,
             std::path::Component::Normal(c) => {
+                // Windows에서는 중간의 "C:x"를 push하면 기존 경로가 통째로 바뀌고, "a:b"는 숨은 스트림이 된다.
+                if windows && c.to_string_lossy().contains(':') {
+                    return None;
+                }
                 depth += 1;
                 path.push(c);
             }
@@ -174,4 +183,22 @@ pub(crate) fn safe_enclosed_path(decoded_name: &str) -> Option<PathBuf> {
     }
 
     Some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::enclosed_path;
+
+    #[test]
+    fn rejects_colon_components_only_under_windows_rules() {
+        for name in [
+            "a/C:evil.txt",
+            "a/C:../evil.txt",
+            "a\\D:x",
+            "file.txt:stream",
+        ] {
+            assert!(enclosed_path(name, true).is_none(), "{name}");
+        }
+        assert!(enclosed_path("logs/12:00.txt", false).is_some());
+    }
 }

@@ -538,3 +538,31 @@ fn extract_selected_removes_new_folder_when_names_collide() {
 
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn extract_selected_keeps_quarantine_attribute() {
+    use std::process::Command;
+    let tmp = create_test_dir("extract_selected_quarantine");
+    let archive = tmp.join("downloaded.zip");
+    create_test_zip_archive(&archive, &[("dir/a.sh", b"a")], &[]);
+    let value = "0081;00000000;Safari;";
+    let marked = Command::new("/usr/bin/xattr")
+        .args(["-w", "com.apple.quarantine", value])
+        .arg(&archive)
+        .status()
+        .unwrap();
+    assert!(marked.success());
+
+    let entries = select_entries(&archive, &["dir/a.sh"]);
+    let output = extract_selected(&archive, &tmp, &entries).unwrap();
+
+    let read = Command::new("/usr/bin/xattr")
+        .args(["-p", "com.apple.quarantine"])
+        .arg(Path::new(&output).join("dir/a.sh"))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&read.stdout).trim_end(), value);
+
+    let _ = fs::remove_dir_all(&tmp);
+}

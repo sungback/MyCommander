@@ -97,12 +97,43 @@ pub(crate) fn extract_selected_zip_entries(
     fs::create_dir(&output_dir)
         .map_err(|e| format!("Failed to create directory {}: {e}", output_dir.display()))?;
 
-    if let Err(error) = write_entries(&mut archive, &output_dir, &planned) {
+    let written = write_entries(&mut archive, &output_dir, &planned);
+    #[cfg(target_os = "macos")]
+    let written = written.and_then(|()| copy_quarantine(archive_path, &output_dir));
+    if let Err(error) = written {
         let _ = fs::remove_dir_all(&output_dir);
         return Err(error);
     }
 
     Ok(output_dir.to_string_lossy().to_string())
+}
+
+// 내려받은 압축에서 푼 파일도 Gatekeeper 검사를 받도록 quarantine 속성을 물려준다.
+#[cfg(target_os = "macos")]
+fn copy_quarantine(archive_path: &Path, output_dir: &Path) -> Result<(), String> {
+    use std::process::Command;
+    const ATTRIBUTE: &str = "com.apple.quarantine";
+
+    let source = Command::new("/usr/bin/xattr")
+        .args(["-p", ATTRIBUTE])
+        .arg(archive_path)
+        .output()
+        .map_err(|e| format!("Failed to read quarantine attribute: {e}"))?;
+    // 속성이 없는 압축(직접 만든 파일 등)은 그대로 둔다.
+    if !source.status.success() {
+        return Ok(());
+    }
+
+    let value = String::from_utf8_lossy(&source.stdout);
+    let applied = Command::new("/usr/bin/xattr")
+        .args(["-r", "-w", ATTRIBUTE, value.trim_end()])
+        .arg(output_dir)
+        .status()
+        .map_err(|e| format!("Failed to set quarantine attribute: {e}"))?;
+    if !applied.success() {
+        return Err("Failed to set quarantine attribute on extracted files".to_string());
+    }
+    Ok(())
 }
 
 fn write_entries(
