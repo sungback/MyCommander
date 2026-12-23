@@ -204,6 +204,35 @@ describe("AddressBar", () => {
     expect(input).toHaveValue("/nope");
   });
 
+  it("Tab은 하나뿐인 폴더를 완성하고, 여럿이면 차례로 넘긴다", async () => {
+    mockListDirectory.mockResolvedValue([
+      { name: "Documents", kind: "directory" },
+      { name: "lab-1", kind: "directory" },
+      { name: "lab-2", kind: "directory" },
+      { name: "Done.txt", kind: "file" },
+    ]);
+    const user = userEvent.setup();
+    render(<AddressBar panelId="left" />);
+
+    await user.click(screen.getByTitle(/경로 직접 입력/));
+    const input = screen.getByRole("textbox", { name: "경로 입력" });
+    await user.clear(input);
+    await user.type(input, "~/do");
+    await user.tab();
+    expect(input).toHaveValue("~/Documents/");
+
+    await user.clear(input);
+    await user.type(input, "~/l");
+    await user.tab();
+    expect(input).toHaveValue("~/lab-");
+    await user.tab();
+    expect(input).toHaveValue("~/lab-1");
+    await user.tab();
+    expect(input).toHaveValue("~/lab-2");
+    await user.tab({ shift: true });
+    expect(input).toHaveValue("~/lab-1");
+  });
+
   it("Escape는 이동 없이 입력창을 닫는다", async () => {
     const user = userEvent.setup();
     render(<AddressBar panelId="left" />);

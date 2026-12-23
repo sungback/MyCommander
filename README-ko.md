@@ -56,7 +56,7 @@ npm run tauri dev
 | `Alt+Num+` / `Num /` | 같은 확장자 전체 선택 / 저장한 선택 복원 |
 | `Cmd/Ctrl+C` / `X` / `V` | 복사 / 잘라내기 / 붙여넣기(클립보드) |
 | `Cmd/Ctrl+Z` | 마지막 이름 변경·이동 되돌리기 |
-| `Cmd/Ctrl+Shift+G` | 경로 직접 입력(`~`·붙여넣기, 주소 표시줄 빈 곳 클릭도 가능) |
+| `Cmd/Ctrl+Shift+G` | 경로 직접 입력(`~`·붙여넣기, 주소 표시줄 빈 곳 클릭도 가능). 입력 중 `Tab`은 폴더 이름 자동완성 |
 | `Cmd/Ctrl+Shift+C` | 현재 경로 복사 |
 | `Cmd/Ctrl+Shift+M` | 반대 패널을 현재 경로로 맞추기 |
 | `Cmd/Ctrl+Shift+S` / `D` / `I` | 패턴으로 선택 / 선택 해제 / 선택 반전 |

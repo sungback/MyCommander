@@ -30,3 +30,45 @@ export const parseTypedPath = (input: string, homeDir: string): string | null =>
   const trimmed = path.replace(/(?<=[^\\/:])[\\/]+$/, "");
   return trimmed || path;
 };
+
+/** Tab 자동완성용으로 입력을 상위 폴더(구분자로 끝남)와 쓰다 만 이름으로 나눈다. 구분자가 없으면 null이다. */
+export const splitForCompletion = (input: string) => {
+  const text = input.trimStart().replace(/^['"]/, "").replace(/['"]$/, "");
+  const isUnix = text.startsWith("/") || text.startsWith("~");
+  // unix에서 역슬래시는 구분자가 아니라 터미널 이스케이프다.
+  const cut = isUnix ? text.lastIndexOf("/") : Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\"));
+
+  if (cut < 0) {
+    return null;
+  }
+
+  const unescape = (part: string) => (isUnix ? part.replace(/\\(.)/g, "$1") : part);
+  return {
+    head: unescape(text.slice(0, cut + 1)),
+    prefix: unescape(text.slice(cut + 1)),
+  };
+};
+
+// 대소문자와 NFC/NFD 차이를 무시하고 비교하기 위한 형태.
+const foldName = (name: string) => name.normalize("NFC").toLowerCase();
+
+/** 쓰다 만 이름으로 시작하는 폴더 이름을 이름순으로 돌려준다. 이름 자체는 바꾸지 않는다. */
+export const matchNames = (names: string[], prefix: string) =>
+  names
+    .filter((name) => foldName(name).startsWith(foldName(prefix)))
+    .sort((left, right) => left.localeCompare(right));
+
+/** 후보들이 공통으로 시작하는 부분. */
+export const commonPrefix = (names: string[]) => {
+  const [first = [], ...rest] = names.map((name) => Array.from(name.normalize("NFC")));
+  let length = 0;
+
+  while (
+    length < first.length &&
+    rest.every((chars) => chars[length]?.toLowerCase() === first[length].toLowerCase())
+  ) {
+    length += 1;
+  }
+
+  return first.slice(0, length).join("");
+};

@@ -56,7 +56,7 @@ To check the UI in a browser only, use `npm run dev`. The default address is `ht
 | `Alt+Numpad +` / `Numpad /` | Select all items with the same extension / Restore the saved selection |
 | `Cmd/Ctrl+C` / `X` / `V` | Copy / Cut / Paste (clipboard) |
 | `Cmd/Ctrl+Z` | Undo the last rename or move |
-| `Cmd/Ctrl+Shift+G` | Type or paste a path (`~` works; clicking empty address bar space also opens it) |
+| `Cmd/Ctrl+Shift+G` | Type or paste a path (`~` works; clicking empty address bar space also opens it); `Tab` completes folder names |
 | `Cmd/Ctrl+Shift+C` | Copy the current path |
 | `Cmd/Ctrl+Shift+M` | Set the other panel to the current path |
 | `Cmd/Ctrl+Shift+S` / `D` / `I` | Select by pattern / Unselect by pattern / Invert selection |
