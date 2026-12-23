@@ -3,6 +3,7 @@ import { useDialogStore } from "../store/dialogStore";
 import { usePanelStore } from "../store/panelStore";
 import { useClipboardStore, ClipboardState } from "../store/clipboardStore";
 import { showTransientToast } from "../store/toastStore";
+import { showClipboardResultToast } from "../features/clipboardToast";
 import { findFileEntryByPath } from "../components/panel/fileEntryElement";
 import { writeClipboardText } from "../utils/clipboard";
 import {
@@ -186,7 +187,7 @@ export function useAppCommands() {
     await runNfcRename(paths, fs.renameFile);
   };
 
-  // 앱 내부 클립보드를 먼저 갱신하고, OS 클립보드 기록은 실패해도 앱 안의 복사/붙여넣기는 계속 쓸 수 있게 오류만 로그한다.
+  // 앱 내부 클립보드를 먼저 갱신해, OS 클립보드 기록이 실패해도 앱 안의 복사/붙여넣기는 계속 쓸 수 있게 한다.
   const copyToClipboard = async () => {
     const paths = getActiveSelectedPaths();
     if (paths.length === 0) return;
@@ -199,13 +200,15 @@ export function useAppCommands() {
     };
     useClipboardStore.getState().setClipboard(clipState);
 
+    let wroteSystemClipboard = true;
     try {
       await fs.writeFilesToPasteboard(paths, "copy");
     } catch (e) {
       console.error("Failed to write to pasteboard:", e);
+      wroteSystemClipboard = false;
     }
 
-    showTransientStatusMessage(`${paths.length}개 항목 복사됨`);
+    showClipboardResultToast(paths.length, "copy", wroteSystemClipboard);
   };
 
   const cutToClipboard = async () => {
@@ -220,13 +223,15 @@ export function useAppCommands() {
     };
     useClipboardStore.getState().setClipboard(clipState);
 
+    let wroteSystemClipboard = true;
     try {
       await fs.writeFilesToPasteboard(paths, "cut");
     } catch (e) {
       console.error("Failed to write to pasteboard:", e);
+      wroteSystemClipboard = false;
     }
 
-    showTransientStatusMessage(`${paths.length}개 항목 잘라내기됨`);
+    showClipboardResultToast(paths.length, "cut", wroteSystemClipboard);
   };
 
   const pasteFromClipboard = () => {

@@ -212,6 +212,39 @@ describe("useAppCommands — copyToClipboard / cutToClipboard", () => {
   });
 });
 
+describe("useAppCommands — 시스템 클립보드 쓰기 실패", () => {
+  beforeEach(() => {
+    usePanelStore.setState(usePanelStore.getInitialState());
+    useClipboardStore.setState({ clipboard: null });
+    mockShowTransientToast.mockClear();
+  });
+
+  it.each(["copyToClipboard", "cutToClipboard"] as const)(
+    "%s: 성공으로만 알리지 않고 오류 토스트를 띄운다",
+    async (command) => {
+      mockWriteFilesToPasteboard.mockRejectedValueOnce(new Error("denied"));
+      const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      usePanelStore.setState((s) => ({
+        ...s,
+        leftPanel: { ...s.leftPanel, selectedItems: new Set(["/home/a.txt"]) },
+        activePanel: "left",
+      }));
+
+      const { result } = renderHook(() => useAppCommands());
+      await result.current[command]();
+
+      // 앱 안 붙여넣기는 계속 쓸 수 있어야 한다.
+      expect(useClipboardStore.getState().clipboard?.paths).toEqual(["/home/a.txt"]);
+      expect(mockShowTransientToast).toHaveBeenCalledTimes(1);
+      expect(mockShowTransientToast).toHaveBeenCalledWith(
+        expect.stringContaining("시스템 클립보드에는 쓰지 못했습니다"),
+        expect.objectContaining({ tone: "error" })
+      );
+      consoleSpy.mockRestore();
+    }
+  );
+});
+
 // ── pasteFromClipboard ────────────────────────────────────────────────────────
 
 describe("useAppCommands — pasteFromClipboard", () => {

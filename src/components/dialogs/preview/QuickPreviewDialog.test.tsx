@@ -202,6 +202,20 @@ describe("QuickPreviewDialog status messages", () => {
     expect(screen.getByText("Permission denied")).toBeInTheDocument();
   });
 
+  it("검색창의 Space는 미리보기를 닫지 않는다", () => {
+    mockLoadPreviewForPath.mockResolvedValue({ type: "unsupported" });
+    render(<QuickPreviewDialog />);
+    const input = document.createElement("input");
+    input.type = "text";
+    document.body.appendChild(input);
+
+    const notPrevented = fireEvent.keyDown(input, { key: " ", code: "Space" });
+
+    expect(notPrevented).toBe(true);
+    expect(useDialogStore.getState().openDialog).toBe("preview");
+    input.remove();
+  });
+
   it("ZIP 선택 컨트롤의 Space는 미리보기를 닫지 않는다", () => {
     mockLoadPreviewForPath.mockResolvedValue({ type: "unsupported" });
     render(<QuickPreviewDialog />);

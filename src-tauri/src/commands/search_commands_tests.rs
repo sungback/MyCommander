@@ -328,6 +328,25 @@ mod content_search {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    #[test]
+    fn name_and_path_searches_skip_hidden_folders_unless_requested() {
+        let dir = temp_dir();
+        write_file(&dir, ".cache/needle.txt", b"");
+        write_file(&dir, "needle.md", b"");
+
+        for scope in ["name", "path"] {
+            let mut options = input(scope, "needle");
+            options.include_hidden = Some(false);
+
+            assert_eq!(names(&run(&dir, options, None).0), ["needle.md"]);
+            assert_eq!(
+                names(&run(&dir, input(scope, "needle"), None).0),
+                ["needle.md", "needle.txt"]
+            );
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     // CloudStorage는 macOS에만 있는 폴더라 "/" 구분자로 판별한다. Windows는 파일 속성으로 거른다.
     #[cfg(unix)]
     #[test]

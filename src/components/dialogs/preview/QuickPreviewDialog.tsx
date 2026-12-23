@@ -45,8 +45,13 @@ export const QuickPreviewDialog: React.FC = () => {
 
     // 패널의 키 처리보다 먼저 받도록 아래에서 capture 단계로 등록한다. 여기서 Space를 닫기 키로 소비한다.
     const handleKeyDown = (event: KeyboardEvent) => {
-      // ZIP 선택 체크박스·버튼의 Space는 닫기가 아니라 조작 키다.
-      if (event.target instanceof Element && event.target.closest("[data-zip-select]")) {
+      // ZIP 선택 체크박스·버튼의 Space는 조작 키이고, 검색창의 Space는 입력 문자다.
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          "[data-zip-select], input:not([type='checkbox']):not([type='radio']), textarea"
+        )
+      ) {
         return;
       }
       if (event.key === " " || event.code === "Space") {

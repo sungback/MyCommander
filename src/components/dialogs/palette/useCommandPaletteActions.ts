@@ -13,6 +13,7 @@ import { usePanelStore } from "../../../store/panelStore";
 import { useDialogPanels } from "../useDialogPanels";
 import { useUpdateStore } from "../../../store/updateStore";
 import { showTransientToast } from "../../../store/toastStore";
+import { showClipboardResultToast } from "../../../features/clipboardToast";
 import { resolveCompareTargets } from "../../../features/fileCompare";
 import { runSelectionCommand } from "../../../features/selectionCommands";
 import { writeClipboardText } from "../../../utils/clipboard";
@@ -123,12 +124,15 @@ export const useCommandPaletteActions = (
           operation: "copy",
           sourcePanel: activePanelId,
         });
+        let wroteSystemClipboard = true;
         try {
           await fs.writeFilesToPasteboard(selectedPaths, "copy");
         } catch (error) {
           console.error("Failed to write copy paths to pasteboard:", error);
+          wroteSystemClipboard = false;
         }
-        showTransientToast(`${selectedPaths.length}개 항목 복사됨`);
+
+        showClipboardResultToast(selectedPaths.length, "copy", wroteSystemClipboard);
       },
       createZipFromSelection: async () => {
         if (selectedPaths.length === 0) {
@@ -156,12 +160,15 @@ export const useCommandPaletteActions = (
           operation: "cut",
           sourcePanel: activePanelId,
         });
+        let wroteSystemClipboard = true;
         try {
           await fs.writeFilesToPasteboard(selectedPaths, "cut");
         } catch (error) {
           console.error("Failed to write cut paths to pasteboard:", error);
+          wroteSystemClipboard = false;
         }
-        showTransientToast(`${selectedPaths.length}개 항목 잘라내기됨`);
+
+        showClipboardResultToast(selectedPaths.length, "cut", wroteSystemClipboard);
       },
       extractZip: async () => {
         if (!primaryTarget) {

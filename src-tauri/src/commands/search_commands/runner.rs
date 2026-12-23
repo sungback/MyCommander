@@ -36,9 +36,9 @@ pub(crate) fn run_search(
     let is_content_search = config.is_content_search();
     let mut skipped = SearchSkipped::default();
     let skipped_cloud_dirs = Cell::new(0);
-    let walker = WalkDir::new(&start_path).into_iter().filter_entry(|entry| {
-        !is_content_search || should_descend_for_content(&config, entry, &skipped_cloud_dirs)
-    });
+    let walker = WalkDir::new(&start_path)
+        .into_iter()
+        .filter_entry(|entry| should_descend(&config, entry, &skipped_cloud_dirs));
 
     for entry in walker {
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
@@ -185,8 +185,9 @@ pub(crate) fn run_search(
     });
 }
 
-// 내용 검색에서 하위 항목까지 통째로 제외할 폴더를 거른다. 시작 폴더는 사용자가 직접 고른 것이라 제외하지 않는다.
-fn should_descend_for_content(
+// 하위 항목까지 통째로 제외할 폴더를 거른다. 시작 폴더는 사용자가 직접 고른 것이라 제외하지 않는다.
+// 숨김 폴더는 모든 검색에서, 클라우드 폴더는 파일을 읽는 내용 검색에서만 제외한다.
+fn should_descend(
     config: &SearchConfig,
     entry: &DirEntry,
     skipped_cloud_dirs: &Cell<usize>,
@@ -206,7 +207,7 @@ fn should_descend_for_content(
         }
     }
 
-    if is_provider_dir(entry.path()) {
+    if config.is_content_search() && is_provider_dir(entry.path()) {
         skipped_cloud_dirs.set(skipped_cloud_dirs.get() + 1);
         return false;
     }
