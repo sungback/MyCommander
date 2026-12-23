@@ -192,6 +192,14 @@ export const buildCommandPaletteItems = ({
     // 자주 가는 폴더와 최근 폴더를 이동 항목으로 끼워 넣는다.
     ...buildLocationItems(locations, actions),
     {
+      id: "go-to-path",
+      title: "Go to Path (경로 직접 입력)",
+      subtitle: activePath,
+      shortcut: isMac ? "Cmd+Shift+G" : "Ctrl+Shift+G",
+      keywords: ["goto", "open folder", "location", "address", "경로"],
+      run: actions.openPathInput,
+    },
+    {
       id: "search",
       title: "Search Files",
       subtitle: activePath,

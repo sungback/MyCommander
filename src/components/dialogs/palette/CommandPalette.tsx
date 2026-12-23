@@ -60,6 +60,7 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
   "new-file": FilePlus,
   "new-folder": FolderPlus,
   search: Search,
+  "go-to-path": FolderPlus,
   "compare-folders": ListChecks,
   "compare-files": Diff,
   "find-duplicates": Copy,

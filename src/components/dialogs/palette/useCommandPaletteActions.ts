@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react";
 import { calculatePanelDirectories } from "../../../hooks/calculatePanelDirectories";
 import { getErrorMessage, useFileSystem } from "../../../hooks/useFileSystem";
 import { useClipboardStore } from "../../../store/clipboardStore";
+import { useUiStore } from "../../../store/uiStore";
 import { useDialogStore } from "../../../store/dialogStore";
 import { useJobStore } from "../../../store/jobStore";
 import { useFileOperationUndoStore } from "../../../store/fileOperationUndoStore";
@@ -271,6 +272,10 @@ export const useCommandPaletteActions = (
         });
       },
       openSearch: () => setOpenDialog("search"),
+      openPathInput: () => {
+        closeDialog();
+        useUiStore.getState().openPathInput(activePanelId);
+      },
       openSettings: () => setOpenDialog("settings"),
       openSync: () => setOpenDialog("sync"),
       openWildcardSelect: (mode: "select" | "unselect" = "select") => {

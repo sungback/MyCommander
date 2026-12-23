@@ -60,6 +60,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
   - **대소문자·NFC/NFD:** 대소문자·NFC/NFD만 다른 이름은 파일시스템이 같은 항목으로 보면 한 행으로 짝짓고, 한쪽에만 있는 항목은 덮어쓰기 없이 복사합니다.
 
 - 앱 밖에서 끌어온 파일은 `dragDropEnabled` 때문에 DOM drop이 아니라 [useTauriFileDrop.ts](src/components/panel/drag/useTauriFileDrop.ts)의 Tauri 이벤트로 받습니다.
+- 전역 단축키는 window **캡처 단계**에서 받으므로 입력창의 `stopPropagation`으로 막히지 않습니다. [PathInput](src/components/panel/PathInput.tsx)처럼 키를 직접 처리하는 입력은 `data-path-input`으로 [keyboardShortcuts.ts](src/hooks/keyboardShortcuts.ts)에서 건너뜁니다.
 - 대화상자가 Escape 닫기를 막으려면 `onEscapeKeyDown`에서 `preventDefault`합니다. 전역 처리기([keyboardShortcuts.ts](src/hooks/keyboardShortcuts.ts))는 처리된 Escape를 건너뜁니다.
 
 ### 파일 내용 비교

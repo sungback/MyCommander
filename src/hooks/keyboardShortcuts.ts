@@ -3,6 +3,7 @@ import { useClipboardStore } from "../store/clipboardStore";
 import { useDialogStore, type DialogType } from "../store/dialogStore";
 import { useFavoriteStore } from "../store/favoriteStore";
 import { usePanelStore } from "../store/panelStore";
+import { useUiStore } from "../store/uiStore";
 import { useTransferSpaceWarningStore } from "../store/transferSpaceWarningStore";
 import type { DirectorySizeStatus, FileEntry, PanelId, ViewMode } from "../types/file";
 import { findFileEntryByPath } from "../components/panel/fileEntryElement";
@@ -273,6 +274,12 @@ const handleModifiedShortcut = (
     return true;
   }
 
+  if (hasCommandModifier && event.shiftKey && event.code === "KeyG") {
+    event.preventDefault();
+    useUiStore.getState().openPathInput(usePanelStore.getState().activePanel);
+    return true;
+  }
+
   if (hasCommandModifier && event.shiftKey && event.code === "KeyM") {
     event.preventDefault();
     deps.syncOtherPanelToCurrentPath();
@@ -465,6 +472,11 @@ export const createKeyboardHandler =
     if (isCloseShortcut) {
       event.preventDefault();
       void deps.closeApp();
+      return;
+    }
+
+    // 경로 입력창은 복사·삭제 같은 패널 단축키 없이 글자 입력과 Enter·Esc를 직접 처리한다.
+    if (event.target instanceof HTMLElement && event.target.dataset.pathInput !== undefined) {
       return;
     }
 

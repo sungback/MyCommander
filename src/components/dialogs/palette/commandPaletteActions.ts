@@ -53,6 +53,7 @@ export interface CommandPaletteActions {
   openPreview: () => void;
   openRename: () => void;
   openSearch: () => void;
+  openPathInput: () => void;
   openSettings: () => void;
   openSync: () => void;
   openTerminal: () => void | Promise<void>;

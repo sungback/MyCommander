@@ -9,6 +9,7 @@ import {
   ClipboardCopy,
   Home,
   RefreshCw,
+  TextCursorInput,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { arePathsEquivalent, getBreadcrumbParts } from "../../utils/path";
@@ -16,6 +17,8 @@ import { getBreadcrumbDisplayLabel } from "../../utils/pathDisplay";
 import { useFileSystem } from "../../hooks/useFileSystem";
 import { isMacPlatform, useAppCommands } from "../../hooks/useAppCommands";
 import { useGitStatus } from "../../hooks/useGitStatus";
+import { useUiStore } from "../../store/uiStore";
+import { PathInput } from "./PathInput";
 import { getPanelAccessPath } from "../../utils/panelPath";
 
 interface AddressBarProps {
@@ -51,6 +54,24 @@ export const AddressBar: React.FC<AddressBarProps> = ({ panelId }) => {
     getPanelAccessPath(currentPanel),
     getPanelAccessPath(otherPanel)
   );
+
+  const isEditingPath = useUiStore((s) => s.pathInputPanel === panelId);
+  const openPathInput = useUiStore((s) => s.openPathInput);
+  const closePathInput = useUiStore((s) => s.closePathInput);
+
+  const startPathInput = () => {
+    setActivePanel(panelId);
+    openPathInput(panelId);
+  };
+
+  const finishPathInput = (restoreFocus: boolean) => {
+    closePathInput();
+    if (restoreFocus) {
+      document
+        .querySelector<HTMLElement>(`[role="listbox"][data-panel-id="${panelId}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  };
 
   const parts = getBreadcrumbParts(currentPath);
   // Git 조회는 표시 경로가 아니라 실제 접근 경로로 해야 symlink·CloudStorage에서도 동작한다.
@@ -110,21 +131,46 @@ export const AddressBar: React.FC<AddressBarProps> = ({ panelId }) => {
         <Home size={14} />
       </button>
       
-      <div className="flex items-center flex-1 overflow-hidden">
-        {parts.map((part, index) => (
-          <React.Fragment key={part.path}>
-            {index > 0 && <ChevronRight size={14} className="text-text-secondary mx-0.5 shrink-0" />}
-            <button
-              type="button"
-              onClick={() => handleNavigate(part.path)}
-              className="hover:bg-bg-hover hover:text-text-primary px-1 rounded cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis transition-colors text-text-secondary"
-              title={part.path}
-            >
-              {getBreadcrumbDisplayLabel(part.path, part.label)}
-            </button>
-          </React.Fragment>
-        ))}
-      </div>
+      {isEditingPath ? (
+        <PathInput
+          initialPath={currentPath}
+          onNavigate={handleNavigate}
+          onClose={finishPathInput}
+        />
+      ) : (
+        <div
+          className="flex items-center flex-1 overflow-hidden self-stretch"
+          // 경로 조각이 없는 빈 자리를 누르면 직접 입력으로 바꾼다.
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              startPathInput();
+            }
+          }}
+        >
+          {parts.map((part, index) => (
+            <React.Fragment key={part.path}>
+              {index > 0 && <ChevronRight size={14} className="text-text-secondary mx-0.5 shrink-0" />}
+              <button
+                type="button"
+                onClick={() => handleNavigate(part.path)}
+                className="hover:bg-bg-hover hover:text-text-primary px-1 rounded cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis transition-colors text-text-secondary"
+                title={part.path}
+              >
+                {getBreadcrumbDisplayLabel(part.path, part.label)}
+              </button>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={startPathInput}
+        className="flex items-center text-text-secondary gap-1 ml-2 px-1 hover:text-text-primary cursor-pointer hover:bg-bg-hover rounded transition-colors"
+        title={`경로 직접 입력 (${isMac ? "Cmd" : "Ctrl"}+Shift+G)`}
+      >
+        <TextCursorInput size={14} />
+      </button>
 
       {gitStatus && (
         <div className="flex items-center gap-0.5 ml-2 px-2 rounded text-xs whitespace-nowrap text-text-secondary">

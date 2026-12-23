@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AddressBar } from "./AddressBar";
+import { useUiStore } from "../../store/uiStore";
 
 const {
   mockSetPath,
@@ -14,7 +15,11 @@ const {
   mockCopyCurrentPath,
   mockGetBreadcrumbParts,
   mockIsMacPlatform,
+  mockResolvePath,
+  mockListDirectory,
 } = vi.hoisted(() => ({
+  mockResolvePath: vi.fn(),
+  mockListDirectory: vi.fn(),
   mockSetPath: vi.fn(),
   mockGoBack: vi.fn(),
   mockGoForward: vi.fn(),
@@ -61,6 +66,8 @@ vi.mock("../../hooks/useGitStatus", () => ({
 vi.mock("../../hooks/useFileSystem", () => ({
   useFileSystem: () => ({
     getHomeDir: mockGetHomeDir,
+    resolvePath: mockResolvePath,
+    listDirectory: mockListDirectory,
   }),
 }));
 
@@ -84,6 +91,9 @@ describe("AddressBar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetHomeDir.mockResolvedValue("/home/user");
+    mockResolvePath.mockImplementation(async (path: string) => path);
+    mockListDirectory.mockResolvedValue([]);
+    useUiStore.setState({ pathInputPanel: null });
     mockPanelState.leftPanel.historyIndex = 1;
     mockPanelState.leftPanel.history = ["/home/user", "/home/user/docs"];
     mockPanelState.rightPanel.currentPath = "/home/user/pictures";
@@ -164,6 +174,45 @@ describe("AddressBar", () => {
 
     expect(mockSetActivePanel).toHaveBeenCalledWith("left");
     expect(mockSetPath).toHaveBeenCalledWith("left", "/home/user");
+  });
+
+  it("입력한 경로가 열리면 Enter로 이동한다", async () => {
+    const user = userEvent.setup();
+    render(<AddressBar panelId="left" />);
+
+    await user.click(screen.getByTitle(/경로 직접 입력/));
+    const input = screen.getByRole("textbox", { name: "경로 입력" });
+    await user.clear(input);
+    await user.type(input, "~/lab/{Enter}");
+
+    expect(mockSetPath).toHaveBeenCalledWith("left", "/home/user/lab");
+    expect(screen.queryByRole("textbox", { name: "경로 입력" })).not.toBeInTheDocument();
+  });
+
+  it("열 수 없는 경로는 이동하지 않고 입력을 남긴다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockListDirectory.mockRejectedValue(new Error("not found"));
+    const user = userEvent.setup();
+    render(<AddressBar panelId="left" />);
+
+    await user.click(screen.getByTitle(/경로 직접 입력/));
+    const input = screen.getByRole("textbox", { name: "경로 입력" });
+    await user.clear(input);
+    await user.type(input, "/nope{Enter}");
+
+    expect(mockSetPath).not.toHaveBeenCalled();
+    expect(input).toHaveValue("/nope");
+  });
+
+  it("Escape는 이동 없이 입력창을 닫는다", async () => {
+    const user = userEvent.setup();
+    render(<AddressBar panelId="left" />);
+
+    await user.click(screen.getByTitle(/경로 직접 입력/));
+    await user.keyboard("{Escape}");
+
+    expect(mockSetPath).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox", { name: "경로 입력" })).not.toBeInTheDocument();
   });
 
   it("macOS 루트 브레드크럼은 Macintosh HD로 표시한다", () => {
