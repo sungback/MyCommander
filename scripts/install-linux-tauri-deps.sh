@@ -25,7 +25,8 @@ from pathlib import Path
 import sys
 
 root = Path(sys.argv[1])
-files = [root / 'sources.list', *sorted((root / 'sources.list.d').glob('*.list')),
+# apt-mirrors.txt: sources가 mirror+file:로 가리키는 목록(Ubuntu 26.04 러너)
+files = [root / 'sources.list', root / 'apt-mirrors.txt', *sorted((root / 'sources.list.d').glob('*.list')),
          *sorted((root / 'sources.list.d').glob('*.sources'))]
 changed = False
 for path in files:

@@ -97,6 +97,17 @@ class InstallDependenciesTests(unittest.TestCase):
         self.assertEqual(sum(name == 'apt-get' and 'update' in args for name, args in self.calls), 2)
         self.assertEqual(len(self.installs()), 1)
 
+    def test_fallback_rewrites_the_mirror_list_used_by_newer_runner_images(self):
+        # Ubuntu 26.04 러너는 sources에 미러 목록 파일만 적고 실제 주소는 apt-mirrors.txt에 둔다.
+        self.legacy.unlink()
+        self.deb822.write_text('URIs: mirror+file:/etc/apt/apt-mirrors.txt\n')
+        mirrors = self.sources / 'apt-mirrors.txt'
+        mirrors.write_text('http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n')
+        result = self.run_install('download_timeout')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(mirrors.read_text(), 'http://archive.ubuntu.com/ubuntu/\tpriority:1\n')
+        self.assertEqual(len(self.installs()), 1)
+
     def test_download_failure_retries_before_installing(self):
         result = self.run_install('download_failure')
         self.assertEqual(result.returncode, 0, result.stderr)
