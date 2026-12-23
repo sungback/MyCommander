@@ -249,6 +249,19 @@ describe("ContextMenu", () => {
     expect(useJobStore.getState().jobs[0]?.kind).toBe("zip");
   });
 
+  it("create-distribution-zip 액션은 배포용 압축 job을 제출한다", async () => {
+    render(<ContextMenu />);
+
+    await Promise.resolve();
+    await listenHandlers.get("context-menu-action")?.({ payload: "create-distribution-zip" });
+
+    expect(mockSubmitJob).toHaveBeenCalledWith({
+      kind: "zipDirectory",
+      path: "/home/user/Documents",
+      distribution: true,
+    });
+  });
+
   it("delete 액션을 처리한다", async () => {
     mockContextState.targetPath = "/home/user/notes.txt";
 

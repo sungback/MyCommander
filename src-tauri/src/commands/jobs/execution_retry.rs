@@ -61,17 +61,20 @@ pub(crate) fn build_retry_submission(job: &InternalJobRecord) -> Result<JobSubmi
                 confirmed_path_count: confirmed_path_count.map(|_| count),
             })
         }
-        JobSubmission::ZipDirectory { path } => {
-            Ok(JobSubmission::ZipDirectory { path: path.clone() })
-        }
+        JobSubmission::ZipDirectory { path, distribution } => Ok(JobSubmission::ZipDirectory {
+            path: path.clone(),
+            distribution: *distribution,
+        }),
         JobSubmission::ZipSelection {
             paths,
             target_dir,
             archive_name,
+            distribution,
         } => Ok(JobSubmission::ZipSelection {
             paths: paths.clone(),
             target_dir: target_dir.clone(),
             archive_name: archive_name.clone(),
+            distribution: *distribution,
         }),
     }
 }

@@ -1,5 +1,5 @@
 // 명령 팔레트 항목이 호출하는 실제 동작을 모아 반환한다. 대부분 팔레트를 먼저 닫고 대화상자·작업을 연다.
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { calculatePanelDirectories } from "../../../hooks/calculatePanelDirectories";
 import { getErrorMessage, useFileSystem } from "../../../hooks/useFileSystem";
 import { useClipboardStore } from "../../../store/clipboardStore";
@@ -69,6 +69,26 @@ export const useCommandPaletteActions = (
   // 실제 파일 접근용 경로. 화면에 보이는 currentPath와 다를 수 있다(심볼릭 링크·CloudStorage).
   const activeAccessPath = getPanelCommandPath(activePanel);
 
+  // 압축은 작업 큐에 넣고 진행 대화상자로 보여 준다.
+  const submitZipFromSelection = useCallback(
+    async (distribution: boolean) => {
+      if (selectedPaths.length === 0) {
+        return;
+      }
+      closeDialog();
+      try {
+        const job = await submitZipSelectionJob(fs, selectedPaths, activePanel, distribution);
+        upsertJob(job);
+        setOpenDialog("progress");
+        showTransientToast("압축 작업이 대기열에 추가되었습니다.");
+      } catch (error) {
+        console.error("Failed to create ZIP from selection:", error);
+        showTransientToast("압축 작업을 시작하지 못했습니다.", { tone: "error" });
+      }
+    },
+    [activePanel, closeDialog, fs, selectedPaths, setOpenDialog, upsertJob]
+  );
+
   return useMemo<CommandPaletteActions>(
     () => ({
       calculateFolderSizes: async () => {
@@ -134,22 +154,8 @@ export const useCommandPaletteActions = (
 
         showClipboardResultToast(selectedPaths.length, "copy", wroteSystemClipboard);
       },
-      createZipFromSelection: async () => {
-        if (selectedPaths.length === 0) {
-          return;
-        }
-        closeDialog();
-        try {
-          // 압축은 작업 큐에 넣고 진행 대화상자로 보여 준다.
-          const job = await submitZipSelectionJob(fs, selectedPaths, activePanel);
-          upsertJob(job);
-          setOpenDialog("progress");
-          showTransientToast("압축 작업이 대기열에 추가되었습니다.");
-        } catch (error) {
-          console.error("Failed to create ZIP from selection:", error);
-          showTransientToast("압축 작업을 시작하지 못했습니다.", { tone: "error" });
-        }
-      },
+      createZipFromSelection: () => submitZipFromSelection(false),
+      createDistributionZipFromSelection: () => submitZipFromSelection(true),
       cutToClipboard: async () => {
         if (selectedPaths.length === 0) {
           return;
@@ -335,6 +341,7 @@ export const useCommandPaletteActions = (
       },
     }),
     [
+      submitZipFromSelection,
       activeAccessPath,
       activePanel,
       activePanelId,
@@ -359,7 +366,6 @@ export const useCommandPaletteActions = (
       setShowHiddenFiles,
       showHiddenFiles,
       swapPanels,
-      upsertJob,
       updateEntrySize,
       updateEntrySizeEstimate,
       updateEntrySizeProgress,

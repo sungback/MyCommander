@@ -168,23 +168,25 @@ export const ContextMenu: React.FC = () => {
                 );
               }
               return;
-            case "create-zip": {
+            case "create-zip":
+            case "create-distribution-zip": {
               if (!targetPath || !targetEntry || targetEntry.name === "..") {
                 return;
               }
               setActivePanel(panelId);
+              const distribution = event.payload === "create-distribution-zip";
               // 2개 이상 선택되어 있으면 선택 전체를, 아니면 우클릭한 폴더 하나를 압축한다
               const selectedPaths = [...panel.selectedItems];
               const submittedJob =
                 selectedPaths.length > 1
-                  ? await submitZipSelectionJob(fs, selectedPaths, panel)
+                  ? await submitZipSelectionJob(fs, selectedPaths, panel, distribution)
                   : await (async () => {
                       if (targetEntry.kind !== "directory") {
                         closeDialog();
                         return null;
                       }
 
-                      return submitZipDirectoryJob(fs, targetPath);
+                      return submitZipDirectoryJob(fs, targetPath, distribution);
                     })();
 
               if (!submittedJob) {
@@ -274,6 +276,7 @@ export const ContextMenu: React.FC = () => {
               showTransientToast("클립보드를 사용할 수 없습니다.", { tone: "error" });
               break;
             case "create-zip":
+            case "create-distribution-zip":
               if (message.startsWith("Archive creation was canceled.")) {
                 showTransientToast("압축을 취소했습니다.", { tone: "warning" });
                 break;

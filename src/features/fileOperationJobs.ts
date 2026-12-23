@@ -48,29 +48,37 @@ export const getArchiveStem = (path: string) =>
 // 압축 위치는 접근 경로(targetDir), 이름은 표시 경로 기준이다. symlink/CloudStorage에서 둘이 다를 수 있다.
 export const buildZipSelectionJob = (
   paths: string[],
-  panel: PanelPathLike
+  panel: PanelPathLike,
+  distribution = false
 ): JobSubmission => ({
   kind: "zipSelection",
   paths,
   targetDir: getPanelAccessPath(panel),
   archiveName: getArchiveStem(getPanelDisplayPath(panel)),
+  ...(distribution ? { distribution: true } : {}),
 });
 
-export const buildZipDirectoryJob = (path: string): JobSubmission => ({
+export const buildZipDirectoryJob = (
+  path: string,
+  distribution = false
+): JobSubmission => ({
   kind: "zipDirectory",
   path,
+  ...(distribution ? { distribution: true } : {}),
 });
 
 export const submitZipSelectionJob = (
   client: FileOperationJobClient,
   paths: string[],
-  panel: PanelPathLike
-) => client.submitJob(buildZipSelectionJob(paths, panel));
+  panel: PanelPathLike,
+  distribution = false
+) => client.submitJob(buildZipSelectionJob(paths, panel, distribution));
 
 export const submitZipDirectoryJob = (
   client: FileOperationJobClient,
-  path: string
-) => client.submitJob(buildZipDirectoryJob(path));
+  path: string,
+  distribution = false
+) => client.submitJob(buildZipDirectoryJob(path, distribution));
 
 // overwrite는 true일 때만 필드를 넣어, 기본(덮어쓰기 안 함) payload를 그대로 유지한다.
 export const buildCopyJob = ({

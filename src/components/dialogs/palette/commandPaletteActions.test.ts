@@ -40,6 +40,7 @@ const commandActions = {
   copyCurrentPath: vi.fn(),
   copyToClipboard: vi.fn(),
   createZipFromSelection: vi.fn(),
+  createDistributionZipFromSelection: vi.fn(),
   cutToClipboard: vi.fn(),
   extractZip: vi.fn(),
   openCopy: vi.fn(),

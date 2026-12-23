@@ -1,5 +1,6 @@
 // ZIP 압축·해제·미리보기 Tauri 명령 진입점. 실제 처리는 하위 모듈(create/extract/preview/paths)이 맡는다.
 mod create;
+mod distribution;
 mod extract;
 mod extract_selected;
 mod paths;
@@ -82,10 +83,14 @@ pub async fn extract_zip_entries(
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn create_zip(app: tauri::AppHandle, path: String) -> Result<String, String> {
+pub async fn create_zip(
+    app: tauri::AppHandle,
+    path: String,
+    distribution: Option<bool>,
+) -> Result<String, String> {
     let cancel_flag = begin_zip_operation()?;
     tokio::task::spawn_blocking(move || {
-        let result = create_zip_archive(&app, &path, &cancel_flag);
+        let result = create_zip_archive(&app, &path, distribution.unwrap_or(false), &cancel_flag);
         end_zip_operation(&cancel_flag);
         result
     })
@@ -99,11 +104,18 @@ pub async fn create_zip_from_paths(
     paths: Vec<String>,
     target_dir: String,
     archive_name: String,
+    distribution: Option<bool>,
 ) -> Result<String, String> {
     let cancel_flag = begin_zip_operation()?;
     tokio::task::spawn_blocking(move || {
-        let result =
-            create_zip_archive_from_paths(&app, &paths, &target_dir, &archive_name, &cancel_flag);
+        let result = create_zip_archive_from_paths(
+            &app,
+            &paths,
+            &target_dir,
+            &archive_name,
+            distribution.unwrap_or(false),
+            &cancel_flag,
+        );
         end_zip_operation(&cancel_flag);
         result
     })

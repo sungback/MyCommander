@@ -36,6 +36,7 @@ export interface CommandPaletteActions {
   copyCurrentPath: () => void | Promise<void>;
   copyToClipboard: () => void | Promise<void>;
   createZipFromSelection: () => void | Promise<void>;
+  createDistributionZipFromSelection: () => void | Promise<void>;
   cutToClipboard: () => void | Promise<void>;
   extractZip: () => void | Promise<void>;
   openCopy: () => void;

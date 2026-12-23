@@ -54,10 +54,12 @@ export type JobSubmission =
   | {
       kind: "zipDirectory";
       path: string;
+      distribution?: boolean;
     }
   | {
       kind: "zipSelection";
       paths: string[];
       targetDir: string;
       archiveName: string;
+      distribution?: boolean;
     };

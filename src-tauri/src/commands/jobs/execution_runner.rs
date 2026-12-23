@@ -120,10 +120,12 @@ async fn execute_delete_job(
 async fn execute_zip_directory_job(
     app: &AppHandle,
     path: &str,
+    distribution: bool,
     cancel_flag: Arc<AtomicBool>,
 ) -> Result<JobResult, String> {
     cancel_flag.store(false, Ordering::SeqCst);
-    let archive_path = fs_api::create_zip(app.clone(), path.to_string()).await?;
+    let archive_path =
+        fs_api::create_zip(app.clone(), path.to_string(), Some(distribution)).await?;
 
     Ok(JobResult {
         affected_directories: zip_directory_affected_directories(path, &archive_path),
@@ -138,6 +140,7 @@ async fn execute_zip_selection_job(
     paths: &[String],
     target_dir: &str,
     archive_name: &str,
+    distribution: bool,
     cancel_flag: Arc<AtomicBool>,
 ) -> Result<JobResult, String> {
     cancel_flag.store(false, Ordering::SeqCst);
@@ -146,6 +149,7 @@ async fn execute_zip_selection_job(
         paths.to_owned(),
         target_dir.to_string(),
         archive_name.to_string(),
+        Some(distribution),
     )
     .await?;
 
@@ -203,13 +207,24 @@ pub(super) async fn execute_job(
             )
             .await
         }
-        JobSubmission::ZipDirectory { path } => {
-            execute_zip_directory_job(app, path, cancel_flag).await
+        JobSubmission::ZipDirectory { path, distribution } => {
+            execute_zip_directory_job(app, path, *distribution, cancel_flag).await
         }
         JobSubmission::ZipSelection {
             paths,
             target_dir,
             archive_name,
-        } => execute_zip_selection_job(app, paths, target_dir, archive_name, cancel_flag).await,
+            distribution,
+        } => {
+            execute_zip_selection_job(
+                app,
+                paths,
+                target_dir,
+                archive_name,
+                *distribution,
+                cancel_flag,
+            )
+            .await
+        }
     }
 }

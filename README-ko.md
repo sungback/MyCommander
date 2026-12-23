@@ -78,6 +78,8 @@ Command Palette의 Compare File Contents는 양쪽 패널의 커서 파일(또�
 
 PDF·PPTX 미리보기는 왼쪽 썸네일과 현재 페이지를 표시합니다. 화살표·PageUp/PageDown으로 넘기고 Home/End로 처음·끝으로 이동합니다. PPTX의 차트·동영상·일부 이미지는 자리 표시로 보이며, 도구 줄에서 텍스트 보기로 전환할 수 있습니다.
 
+우클릭 메뉴의 "배포용 압축"(Command Palette의 Create Distribution ZIP)은 받는 사람에게 필요 없는 항목을 빼고 압축합니다. 원본은 바뀌지 않습니다. 빼는 이름은 `.git`, `.venv`, `node_modules`, `__pycache__`, `.ipynb_checkpoints`, `.DS_Store`, `Thumbs.db`, `._*`, `.env`, `.env.local`, `.env.development`, `.env.production`, `.env.test`, `.env.*.local`이며 `.env.example`은 담습니다. 그 밖의 파일에 적힌 비밀번호나 API 키는 걸러내지 않습니다.
+
 ZIP 미리보기에서 파일·폴더를 체크하고 "반대 패널에 풀기"를 누르면, 반대 패널에 압축 파일 이름의 새 폴더(있으면 `이름 2`)를 만들어 ZIP 안의 구조대로 고른 항목만 풉니다. 기존 파일은 덮어쓰지 않으며, 선택한 항목에 심볼릭 링크가 있으면 풀지 않고 오류를 표시합니다. 풀린 파일의 수정 시간은 푼 시각이 됩니다.
 
 폴더 크기는 기호 없음(정확), `≥`(접근 불가 항목을 뺀 하한값), `+`(계산 중·일부 읽기 실패), `~`(추정), `-`(미확인)로 구분합니다. 계산하면 하위 두 단계 폴더의 크기도 저장합니다. 1024 단위의 겉보기 크기를 표시하므로 Finder의 디스크 사용량과 다를 수 있으며, 다른 볼륨과 symlink 대상은 합계에서 제외합니다.

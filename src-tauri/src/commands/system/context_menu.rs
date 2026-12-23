@@ -9,6 +9,7 @@ pub const CONTEXT_REVEAL_MENU_ITEM_ID: &str = "context_reveal";
 pub const CONTEXT_TERMINAL_MENU_ITEM_ID: &str = "context_terminal";
 pub const CONTEXT_CALCULATE_SIZE_MENU_ITEM_ID: &str = "context_calculate_size";
 pub const CONTEXT_CREATE_ZIP_MENU_ITEM_ID: &str = "context_create_zip";
+pub const CONTEXT_CREATE_DISTRIBUTION_ZIP_MENU_ITEM_ID: &str = "context_create_distribution_zip";
 pub const CONTEXT_EXTRACT_ZIP_MENU_ITEM_ID: &str = "context_extract_zip";
 pub const CONTEXT_PASTE_MENU_ITEM_ID: &str = "context_paste";
 pub const CONTEXT_COPY_PATH_MENU_ITEM_ID: &str = "context_copy_path";
@@ -23,6 +24,7 @@ pub const CONTEXT_NEW_FILE_MENU_ITEM_ID: &str = "context_new_file";
 pub const CONTEXT_SEARCH_MENU_ITEM_ID: &str = "context_search";
 
 const CONTEXT_CREATE_ZIP_MENU_LABEL: &str = "압축";
+const CONTEXT_CREATE_DISTRIBUTION_ZIP_MENU_LABEL: &str = "배포용 압축";
 const CONTEXT_EXTRACT_ZIP_MENU_LABEL: &str = "압축 해제";
 
 #[derive(Deserialize)]
@@ -124,6 +126,12 @@ fn build_target_context_menu(
         CONTEXT_CREATE_ZIP_MENU_LABEL,
         can_create_zip,
     )?;
+    let create_distribution_zip = context_menu_item(
+        window,
+        CONTEXT_CREATE_DISTRIBUTION_ZIP_MENU_ITEM_ID,
+        CONTEXT_CREATE_DISTRIBUTION_ZIP_MENU_LABEL,
+        can_create_zip,
+    )?;
     let extract_zip = context_menu_item(
         window,
         CONTEXT_EXTRACT_ZIP_MENU_ITEM_ID,
@@ -158,6 +166,7 @@ fn build_target_context_menu(
             &terminal,
             &calculate_size,
             &create_zip,
+            &create_distribution_zip,
             &extract_zip,
             &paste,
             &copy_path,

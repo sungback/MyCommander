@@ -232,6 +232,14 @@ export const buildCommandPaletteItems = ({
       run: actions.createZipFromSelection,
     },
     {
+      id: "create-distribution-zip",
+      title: "Create Distribution ZIP (배포용 압축)",
+      subtitle: selectionLabel,
+      keywords: ["archive", "compress", "zip", "share", "clean", "배포"],
+      disabledReason: selectionReason,
+      run: actions.createDistributionZipFromSelection,
+    },
+    {
       id: "extract-zip",
       title: "Extract ZIP Here",
       subtitle: primaryTarget?.entry.name ?? "No archive selected",

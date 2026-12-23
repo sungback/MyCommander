@@ -24,12 +24,14 @@ type TauriJobSubmission =
   | {
       kind: "zipDirectory";
       path: string;
+      distribution?: boolean;
     }
   | {
       kind: "zipSelection";
       paths: string[];
       target_dir: string;
       archive_name: string;
+      distribution?: boolean;
     };
 
 const toTauriJobSubmission = (job: JobSubmission): TauriJobSubmission => {
@@ -60,6 +62,7 @@ const toTauriJobSubmission = (job: JobSubmission): TauriJobSubmission => {
       return {
         kind: "zipDirectory",
         path: job.path,
+        ...(job.distribution ? { distribution: true } : {}),
       };
     case "zipSelection":
       return {
@@ -67,6 +70,7 @@ const toTauriJobSubmission = (job: JobSubmission): TauriJobSubmission => {
         paths: job.paths,
         target_dir: job.targetDir,
         archive_name: job.archiveName,
+        ...(job.distribution ? { distribution: true } : {}),
       };
   }
 };

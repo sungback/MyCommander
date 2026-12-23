@@ -101,6 +101,9 @@ pub enum JobSubmission {
     },
     ZipDirectory {
         path: String,
+        // 배포용 압축(캐시·의존성·환경 파일 제외). 저장된 이전 작업에는 없으므로 기본값은 false다.
+        #[serde(default)]
+        distribution: bool,
     },
     ZipSelection {
         paths: Vec<String>,
@@ -108,6 +111,8 @@ pub enum JobSubmission {
         target_dir: String,
         #[serde(alias = "archiveName")]
         archive_name: String,
+        #[serde(default)]
+        distribution: bool,
     },
 }
 

@@ -66,6 +66,7 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
   "sync-other-panel": PanelsLeftRight,
   "calculate-folder-sizes": ListChecks,
   "create-zip": Archive,
+  "create-distribution-zip": Archive,
   "extract-zip": Archive,
   terminal: Terminal,
   "toggle-hidden-files": Eye,

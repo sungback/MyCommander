@@ -94,6 +94,7 @@ React 19·TypeScript·Vite 프런트엔드와 Tauri v2·Rust 백엔드로 구성
 - PPTX HTML은 파일에서 온 내용이므로 스크립트 없는 sandbox iframe에서만 표시합니다. Worker의 Blob은 화면 쪽에서 객체 URL로 다시 만들고 닫을 때 해제합니다. 좌표·겹침·이미지 자르기와 미지원 형식 처리는 [pptx](src/components/dialogs/preview/pptx)를 확인합니다.
 - XLSX는 [xlsxRenderer.ts](src/components/dialogs/preview/quickPreviewRenderers/xlsxRenderer.ts)의 무압축 재포장을 유지합니다. 이를 빼면 fflate의 blob Worker가 CSP에 막혀 미리보기가 멈출 수 있습니다. 해결을 위해 CSP를 넓히지 않습니다.
 - SQLite 미리보기는 read-only이며 민감 경로 차단을 유지합니다.
+- 배포용 압축은 일반 압축과 같은 명령·작업에 `distribution` 표시만 더합니다(저장된 이전 작업은 false). 제외 이름은 [distribution.rs](src-tauri/src/commands/fs/archive/distribution.rs) 한곳에 두며, zip의 `-x` 패턴과 진행률 항목 수가 같은 목록을 씁니다.
 - ZIP 선택 해제([extract_selected.rs](src-tauri/src/commands/fs/archive/extract_selected.rs))는 외부 도구 없이 새 폴더에만 풀고 `create_new`로 덮어쓰기를 막습니다. 선택 항목은 미리보기 `entries`의 순번(=ZIP 순번)과 이름으로 넘기므로 미리보기 목록을 거르거나 재정렬해 반환하지 않습니다.
 - 자체 업데이트([update.rs](src-tauri/src/commands/system/update.rs))는 이 저장소의 GitHub 릴리스 자산 URL만 받습니다. macOS는 실행 중인 앱과 같은 개발자 팀의 서명을 확인하지 못하면 교체하지 않습니다. 이 확인들을 완화하지 않습니다.
 - Windows 명령 실행은 확장 경로 접두어를 제거하고 `current_dir`와 `raw_arg`를 사용합니다([shell.rs](src-tauri/src/commands/system/launch/shell.rs)). 인용된 `cd` 문자열로 바꾸지 않습니다. CMD의 UNC 작업 폴더 제한도 고려합니다.
