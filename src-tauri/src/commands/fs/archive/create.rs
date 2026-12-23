@@ -4,6 +4,7 @@ use super::paths::{
     get_hidden_temp_archive_path, get_unique_archive_path, get_unique_archive_path_named,
     validate_zip_source_directory,
 };
+use super::portable_names::rewrite_with_portable_names;
 use super::process::{remove_temp_archive, spawn_zip_stderr_collector, spawn_zip_stdout_collector};
 use super::progress::{build_zip_canceled_message, build_zip_failure_details, emit_zip_progress};
 use crate::commands::fs::shared::{validate_fs_path, validate_fs_paths};
@@ -194,6 +195,19 @@ fn count_zip_entries_for_named_paths(
     Ok(total_entries.max(1))
 }
 
+// 배포용 압축은 이름을 고친 사본으로 임시 파일을 바꾼다. 실패·취소하면 두 파일을 모두 지운다.
+fn replace_with_portable_names(temp_path: &Path, cancel_flag: &AtomicBool) -> Result<(), String> {
+    let rewritten_path = get_hidden_temp_archive_path(temp_path)?;
+    let result = rewrite_with_portable_names(temp_path, &rewritten_path, cancel_flag)
+        .and_then(|()| fs::rename(&rewritten_path, temp_path).map_err(|e| e.to_string()));
+
+    if result.is_err() {
+        remove_temp_archive(&rewritten_path);
+        remove_temp_archive(temp_path);
+    }
+    result
+}
+
 // 임시 파일(.partial)에 먼저 만들고 성공했을 때만 최종 이름으로 rename한다.
 // 취소·실패 시 임시 파일을 지워 불완전한 ZIP이 남지 않게 하기 위해서이다.
 fn create_zip_archive_with_zip_command(
@@ -266,6 +280,10 @@ fn create_zip_archive_with_zip_command(
                         archive_path.display(),
                         build_zip_failure_details(status.code(), &stdout_lines, &stderr_lines)
                     ));
+                }
+
+                if distribution {
+                    replace_with_portable_names(&temp_archive_path, cancel_flag)?;
                 }
 
                 emit_zip_progress(

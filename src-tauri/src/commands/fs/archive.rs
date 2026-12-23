@@ -4,6 +4,7 @@ mod distribution;
 mod extract;
 mod extract_selected;
 mod paths;
+mod portable_names;
 mod preview;
 mod process;
 mod progress;
