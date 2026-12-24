@@ -413,6 +413,31 @@ describe("SyncDialog", () => {
     expect(mockCopyFiles).toHaveBeenCalledWith(["/left/docs"], "/right/docs", false, false);
   });
 
+  it("does not overwrite when copying a right-only item to the left", async () => {
+    mockCompareDirectories.mockResolvedValue([
+      {
+        relPath: "new.txt",
+        leftPath: null,
+        rightPath: "/right/new.txt",
+        leftKind: null,
+        rightKind: "file",
+        status: "RightOnly",
+        direction: "toLeft",
+      },
+    ]);
+
+    render(<SyncDialog />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    await screen.findByText("Found 1 item(s) to compare");
+    fireEvent.click(screen.getByRole("button", { name: "Synchronize" }));
+
+    await waitFor(() => {
+      expect(mockCopyFiles).toHaveBeenCalledTimes(1);
+    });
+    expect(mockCopyFiles).toHaveBeenCalledWith(["/right/new.txt"], "/left/new.txt", false, false);
+  });
+
   it("stays open on Escape while the sync is running", async () => {
     mockCompareDirectories.mockResolvedValue([
       {

@@ -89,6 +89,16 @@ describe("fileOperationJobs", () => {
       progress: { current: 0, total: 1, currentFile: "", unit: "items" },
     });
 
+    // 이전 이동 기록이 남아 있으면 Cmd+Z가 엉뚱한 파일을 되돌린다
+    useFileOperationUndoStore.setState({
+      lastOperation: {
+        id: "old",
+        kind: "move",
+        createdAt: 1,
+        entries: [{ originalPath: "/old/x.txt", currentPath: "/new/x.txt" }],
+      },
+    });
+
     await submitMoveJobWithUndo({
       client: { submitJob },
       sourcePaths: ["/source/a.txt"],
@@ -96,6 +106,9 @@ describe("fileOperationJobs", () => {
       targetIsDirectory: true,
       overwrite: true,
     });
+
+    expect(useFileOperationUndoStore.getState().lastOperation).toBeNull();
+    expect(useFileOperationUndoStore.getState().pendingMoveOperations).toEqual({});
 
     expect(submitJob).toHaveBeenCalledWith({
       kind: "move",

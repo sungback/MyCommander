@@ -108,37 +108,6 @@ describe('useExternalFileDrop', () => {
       expect(e.preventDefault).toHaveBeenCalled();
       expect(e.stopPropagation).toHaveBeenCalled();
     });
-
-    it('decrements drag counter', () => {
-      const { result } = renderHook(() =>
-        useExternalFileDrop({
-          accessPath: '/target',
-          panelId: 'left',
-          handleDraggedCopy: vi.fn(),
-        })
-      );
-      // Enter twice, leave once → counter should be 1 (still positive)
-      act(() => { result.current.handleDragEnter(makeDragEvent()); });
-      act(() => { result.current.handleDragEnter(makeDragEvent()); });
-      act(() => { result.current.handleDragLeave(makeDragEvent()); });
-      // Counter is internal ref; no error means decrement worked
-      expect(true).toBe(true);
-    });
-
-    it('counter does not go below 0', () => {
-      const { result } = renderHook(() =>
-        useExternalFileDrop({
-          accessPath: '/target',
-          panelId: 'left',
-          handleDraggedCopy: vi.fn(),
-        })
-      );
-      // Leave without enter — counter should clamp at 0
-      act(() => { result.current.handleDragLeave(makeDragEvent()); });
-      act(() => { result.current.handleDragLeave(makeDragEvent()); });
-      // Verify no errors thrown; counter clamped at 0
-      expect(true).toBe(true);
-    });
   });
 
   describe('handleDrop', () => {

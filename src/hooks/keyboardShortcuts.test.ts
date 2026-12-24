@@ -382,6 +382,24 @@ describe('createKeyboardHandler', () => {
     expect(deps.openDelete).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['F8', false],
+    ['F8', true],
+    ['Delete', false],
+  ])('%s (shift=%s) on a focused input → opens no delete dialog', (key, shiftKey) => {
+    const deps = makeDeps();
+    const handler = createKeyboardHandler(deps);
+    const input = document.body.appendChild(document.createElement('input'));
+    input.focus();
+    try {
+      handler(makeEvent(key, { shiftKey }));
+    } finally {
+      input.remove();
+    }
+    expect(deps.openDelete).not.toHaveBeenCalled();
+    expect(deps.openPermanentDelete).not.toHaveBeenCalled();
+  });
+
   it('Shift+F8 → calls deps.openPermanentDelete() only', () => {
     const deps = makeDeps();
     const handler = createKeyboardHandler(deps);

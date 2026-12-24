@@ -4,7 +4,9 @@ use super::persistence::{
     read_job_state_from_path, restore_job_engine_state, snapshot_persisted_state,
     write_job_state_to_path,
 };
-use super::state::{InternalJobRecord, JobEngineInner, PersistedJobEngineState};
+use super::state::{
+    keep_active_jobs_only, InternalJobRecord, JobEngineInner, PersistedJobEngineState,
+};
 use super::*;
 
 #[test]
@@ -52,9 +54,7 @@ fn clear_finished_jobs_keeps_only_active_queue_entries() {
         },
     );
 
-    inner
-        .jobs
-        .retain(|_, job| matches!(job.record.status, JobStatus::Queued | JobStatus::Running));
+    keep_active_jobs_only(&mut inner);
 
     assert!(inner.jobs.contains_key("queued"));
     assert!(!inner.jobs.contains_key("done"));

@@ -295,13 +295,24 @@ describe("useCopyMoveFlow", () => {
         targetPath: "/target",
       });
       mockFilterNonConflictingSourcePaths.mockReturnValue(["/source/b.txt"]);
+      mockCheckCopyConflicts.mockResolvedValue(["a.txt"]);
       const { result } = renderHook(() => useCopyMoveFlow(props));
+      await act(async () => {
+        await result.current.handleCopyMove(false);
+      });
       await act(async () => {
         await result.current.handleSkipExisting();
       });
-      expect(mockSubmitJob).toHaveBeenCalledWith(
-        expect.objectContaining({ sourcePaths: ["/source/b.txt"] })
+      // 충돌 목록으로 걸러야 하고, 건너뛰기는 덮어쓰기·둘 다 남기기를 켜지 않는다
+      expect(mockFilterNonConflictingSourcePaths).toHaveBeenCalledWith(
+        ["/source/a.txt", "/source/b.txt"],
+        ["a.txt"]
       );
+      expect(mockSubmitJob).toHaveBeenCalledTimes(1);
+      const job = mockSubmitJob.mock.calls[0][0];
+      expect(job.sourcePaths).toEqual(["/source/b.txt"]);
+      expect(job.overwrite ?? false).toBe(false);
+      expect(job.keepBoth ?? false).toBe(false);
     });
 
     it("비충돌 파일이 없으면 closeDialog를 호출한다", async () => {

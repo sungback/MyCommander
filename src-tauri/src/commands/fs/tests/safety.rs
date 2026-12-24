@@ -333,3 +333,59 @@ async fn broken_link_at_destination_is_reported_and_kept() {
         .is_symlink());
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// 파일과 폴더가 엇갈린 덮어쓰기는 양쪽을 그대로 두고 실패해야 한다.
+#[tokio::test]
+async fn overwrite_between_a_file_and_a_folder_keeps_both_sides() {
+    for is_move in [true, false] {
+        for source_is_folder in [true, false] {
+            let dir = create_test_dir("overwrite_kind_mismatch");
+            let source = dir.join("from").join("item");
+            let target = dir.join("to");
+            let destination = target.join("item");
+            fs::create_dir_all(dir.join("from")).unwrap();
+            fs::create_dir_all(&target).unwrap();
+            let (folder, plain) = if source_is_folder {
+                (&source, &destination)
+            } else {
+                (&destination, &source)
+            };
+            fs::create_dir(folder).unwrap();
+            fs::write(folder.join("inside"), "folder data").unwrap();
+            fs::write(plain, "file data").unwrap();
+
+            let sources = vec![text(&source)];
+            let result = if is_move {
+                move_files_with_cancel_and_progress(
+                    sources,
+                    text(&target),
+                    Some(true),
+                    None,
+                    |_| {},
+                )
+                .await
+            } else {
+                copy_files_with_cancel_and_progress(
+                    sources,
+                    text(&target),
+                    None,
+                    Some(true),
+                    None,
+                    |_| {},
+                )
+                .await
+                .map(|_| ())
+            };
+
+            let case = format!("is_move={is_move} source_is_folder={source_is_folder}");
+            assert!(result.is_err(), "{case}");
+            assert_eq!(
+                fs::read_to_string(folder.join("inside")).unwrap(),
+                "folder data",
+                "{case}"
+            );
+            assert_eq!(fs::read_to_string(plain).unwrap(), "file data", "{case}");
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+}

@@ -271,6 +271,7 @@ describe("useAppCommands — pasteFromClipboard", () => {
     result.current.pasteFromClipboard();
 
     expect(useDialogStore.getState().openDialog).toBe("copy");
+    expect(useDialogStore.getState().isPasteMode).toBe(true);
   });
 
   it("cut 클립보드이면 move 다이얼로그를 연다", () => {
@@ -284,6 +285,7 @@ describe("useAppCommands — pasteFromClipboard", () => {
     result.current.pasteFromClipboard();
 
     expect(useDialogStore.getState().openDialog).toBe("move");
+    expect(useDialogStore.getState().isPasteMode).toBe(true);
   });
 
   it("cut이고 원본과 같은 폴더면 다이얼로그를 열지 않는다", () => {
