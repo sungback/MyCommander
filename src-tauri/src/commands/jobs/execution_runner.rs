@@ -89,18 +89,7 @@ async fn execute_delete_job(
 ) -> Result<JobResult, String> {
     // 큐를 거쳐도 직접 호출과 같은 영구 삭제 확인 규칙을 적용한다.
     let is_permanent = permanent.unwrap_or(false);
-    if is_permanent {
-        match confirmed_path_count {
-            Some(count) if count == paths.len() => {}
-            _ => {
-                return Err(format!(
-                    "Permanent deletion requires confirmed_path_count={}, got {:?}",
-                    paths.len(),
-                    confirmed_path_count
-                ))
-            }
-        }
-    }
+    fs_api::require_confirmed_path_count(is_permanent, confirmed_path_count, paths.len())?;
     fs_api::delete_files_with_cancel_and_progress(
         paths.to_owned(),
         is_permanent,

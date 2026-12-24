@@ -1,6 +1,6 @@
 use super::super::operations::{
     apply_batch_rename_operations, copy_files_with_cancel_and_progress,
-    move_files_with_cancel_and_progress, BatchRenameOperation,
+    move_files_with_cancel_and_progress, require_confirmed_path_count, BatchRenameOperation,
 };
 use super::create_test_dir;
 use std::fs;
@@ -388,4 +388,17 @@ async fn overwrite_between_a_file_and_a_folder_keeps_both_sides() {
             fs::remove_dir_all(dir).unwrap();
         }
     }
+}
+
+#[test]
+fn permanent_delete_requires_the_confirmed_path_count() {
+    for wrong in [None, Some(0), Some(1), Some(3)] {
+        assert!(
+            require_confirmed_path_count(true, wrong, 2).is_err(),
+            "{wrong:?}"
+        );
+    }
+    assert!(require_confirmed_path_count(true, Some(2), 2).is_ok());
+    // 휴지통 이동은 확인 개수 없이 통과한다
+    assert!(require_confirmed_path_count(false, None, 2).is_ok());
 }

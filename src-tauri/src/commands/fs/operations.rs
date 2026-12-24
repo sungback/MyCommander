@@ -12,9 +12,9 @@ use std::fs;
 pub(crate) use copy::copy_files_with_cancel_and_progress;
 #[cfg(test)]
 pub(crate) use copy::{collect_copy_conflicts, copy_path_to_destination};
-pub(crate) use delete::delete_files_with_cancel_and_progress;
 #[cfg(test)]
 pub(crate) use delete::{collapse_nested_paths, collect_delete_progress_targets};
+pub(crate) use delete::{delete_files_with_cancel_and_progress, require_confirmed_path_count};
 pub(crate) use move_ops::move_files_with_cancel_and_progress;
 #[cfg(test)]
 pub(crate) use move_ops::move_path_to_destination_with_rename;

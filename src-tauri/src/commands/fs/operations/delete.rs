@@ -10,6 +10,21 @@ use tauri::Emitter;
 #[cfg(target_os = "macos")]
 use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
+/// 영구 삭제는 사용자가 확인한 개수와 실제 경로 수가 같을 때만 허용해, 의도하지 않은 대량 삭제를 막는다.
+/// 직접 호출과 작업 큐가 함께 쓴다. 휴지통 이동은 확인 개수를 보지 않는다.
+pub(crate) fn require_confirmed_path_count(
+    permanent: bool,
+    confirmed_path_count: Option<usize>,
+    path_count: usize,
+) -> Result<(), String> {
+    if !permanent || confirmed_path_count == Some(path_count) {
+        return Ok(());
+    }
+    Err(format!(
+        "Permanent deletion requires confirmed_path_count={path_count}, got {confirmed_path_count:?}"
+    ))
+}
+
 /// permanent=false면 휴지통으로 이동하고, true면 영구 삭제한다.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn delete_files(
@@ -19,19 +34,7 @@ pub async fn delete_files(
     confirmed_path_count: Option<usize>,
 ) -> Result<(), String> {
     validate_fs_paths(&paths)?;
-    // 영구 삭제는 사용자가 확인한 개수와 실제 경로 수가 같을 때만 허용해, 의도하지 않은 대량 삭제를 막는다.
-    if permanent {
-        match confirmed_path_count {
-            Some(count) if count == paths.len() => {}
-            _ => {
-                return Err(format!(
-                    "Permanent deletion requires confirmed_path_count={}, got {:?}",
-                    paths.len(),
-                    confirmed_path_count
-                ))
-            }
-        }
-    }
+    require_confirmed_path_count(permanent, confirmed_path_count, paths.len())?;
     delete_files_with_cancel(app, paths, permanent, None).await
 }
 
