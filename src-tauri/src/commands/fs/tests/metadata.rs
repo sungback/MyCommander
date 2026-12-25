@@ -10,14 +10,18 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn unique_preview_test_path(file_name: &str) -> PathBuf {
+    // 병렬 테스트가 같은 시각을 읽어도 폴더를 공유하지 않도록 번호를 붙인다
+    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let counter = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let suffix = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
     let dir = std::env::temp_dir().join(format!(
-        "mycommander-preview-test-{}-{}",
+        "mycommander-preview-test-{}-{}-{}",
         std::process::id(),
-        suffix
+        suffix,
+        counter
     ));
     fs::create_dir_all(&dir).unwrap();
     dir.join(file_name)
