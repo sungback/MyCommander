@@ -155,5 +155,6 @@ A GitHub release starts on a `v*` tag push or a manual workflow run. After CI an
 | Document | Contents |
 |---|---|
 | [CLAUDE.md](CLAUDE.md) | Implementation structure and design policies to keep |
+| [src/CLAUDE.md](src/CLAUDE.md) · [src-tauri/CLAUDE.md](src-tauri/CLAUDE.md) | How the frontend and backend code is connected |
 | [AGENTS.md](AGENTS.md) | Rules for work, questions, verification, and commits |
 | `TASKS.md` (local only, not committed to the repository) | Progress, recent check results, what to do next |

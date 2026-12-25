@@ -155,5 +155,6 @@ GitHub 릴리즈는 `v*` 태그 푸시 또는 수동 워크플로 실행으로 �
 | 문서 | 내용 |
 |---|---|
 | [CLAUDE.md](CLAUDE.md) | 구현 구조와 유지해야 할 설계 정책 |
+| [src/CLAUDE.md](src/CLAUDE.md) · [src-tauri/CLAUDE.md](src-tauri/CLAUDE.md) | 프런트엔드·백엔드의 코드 연결 관계 |
 | [AGENTS.md](AGENTS.md) | 작업·질문·검증·커밋 규칙 |
 | `TASKS.md`(로컬 전용, 저장소에 커밋하지 않음) | 진행 상황, 최근 검사 결과, 다음에 할 일 |
