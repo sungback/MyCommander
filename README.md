@@ -110,7 +110,7 @@ Short results are shown as toasts and long operations as a progress dialog. The 
 | Related frontend tests | `npm run test -- <test file or name>` |
 | Full frontend checks | `npm run verify:frontend` |
 | Full Rust checks | `npm run verify:rust` |
-| Tauri command and permission alignment check | `npm run verify:tauri-commands` |
+| Tauri command, permission, and frontend call name check | `npm run verify:tauri-commands` |
 | All checks | `npm run verify` |
 | Release checks and macOS app build | `npm run verify:release` |
 

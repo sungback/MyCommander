@@ -110,7 +110,7 @@ ZIP 미리보기에서 파일·폴더를 체크하고 "반대 패널에 풀기"�
 | 관련 프런트엔드 테스트 | `npm run test -- <테스트 파일 또는 이름>` |
 | 프런트엔드 전체 검사 | `npm run verify:frontend` |
 | Rust 전체 검사 | `npm run verify:rust` |
-| Tauri 명령·권한 연결 검사 | `npm run verify:tauri-commands` |
+| Tauri 명령·권한·프런트 호출 이름 검사 | `npm run verify:tauri-commands` |
 | 전체 검사 | `npm run verify` |
 | 릴리즈 검사와 macOS 앱 빌드 | `npm run verify:release` |
 

@@ -65,7 +65,7 @@
 4. `src-tauri/capabilities/`에서 해당 permission 포함 확인
 5. `src/hooks/tauriCommands/`의 타입·인자 변환·호출 및 `useFileSystem()` 연결 확인
 
-기존 command 변경도 Rust 함수, 직렬화 필드, 프런트엔드 호출부, 권한을 함께 확인하고 `npm run verify:tauri-commands`를 실행합니다. 필요한 권한만 허용합니다.
+기존 command 변경도 Rust 함수, 직렬화 필드, 프런트엔드 호출부, 권한을 함께 확인하고 `npm run verify:tauri-commands`를 실행합니다(등록·권한과 프런트 `invoke()` 이름을 대조하며, 이름은 문자열로 직접 씁니다). 필요한 권한만 허용합니다.
 
 ## 검증
 
