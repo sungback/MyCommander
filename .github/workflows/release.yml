@@ -99,13 +99,7 @@ jobs:
     runs-on: ${{ matrix.platform }}
     env:
       CARGO_INCREMENTAL: 0
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-      RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # 비밀값은 여기 두지 않는다. npm ci 같은 다른 단계에 보이지 않게 필요한 step에만 준다.
     steps:
       - name: 저장소 체크아웃
         uses: actions/checkout@v5
@@ -137,6 +131,13 @@ jobs:
 
       - name: macOS 배포 서명 설정 확인
         if: matrix.platform == 'macos-15'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
           missing=0
           for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD KEYCHAIN_PASSWORD; do
@@ -153,6 +154,10 @@ jobs:
 
       - name: Apple Developer 인증서 가져오기 (macOS)
         if: matrix.platform == 'macos-15'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
           echo "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
           security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
@@ -175,12 +180,12 @@ jobs:
       - name: Tauri 앱 빌드 및 GitHub Release draft 업로드
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ env.RELEASE_TOKEN }}
-          APPLE_ID: ${{ env.APPLE_ID }}
-          APPLE_PASSWORD: ${{ env.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ env.APPLE_TEAM_ID }}
-          APPLE_CERTIFICATE: ${{ env.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ env.APPLE_CERTIFICATE_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_ID: ${{ matrix.platform == 'macos-15' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ matrix.platform == 'macos-15' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.platform == 'macos-15' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_CERTIFICATE: ${{ matrix.platform == 'macos-15' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ matrix.platform == 'macos-15' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
           APPLE_SIGNING_IDENTITY: ${{ env.APPLE_SIGNING_IDENTITY }}
         with:
           # All matrix jobs upload to the same pre-created draft release. Letting
@@ -202,7 +207,7 @@ jobs:
         if: matrix.platform == 'macos-15'
         shell: bash
         env:
-          GH_TOKEN: ${{ env.RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REQUIRE_DRAFT_RELEASE: "1"
           VERIFY_RELEASE_SCOPE: macos
         run: |
@@ -213,7 +218,7 @@ jobs:
         if: matrix.platform == 'windows-latest'
         shell: bash
         env:
-          GH_TOKEN: ${{ env.RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ needs.create-draft-release.outputs.release_id }}
         run: |
           # 설치 없이 exe 교체로 업데이트할 수 있도록 릴리스 빌드 실행 파일을 그대로 올립니다.
