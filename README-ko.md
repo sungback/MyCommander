@@ -120,7 +120,7 @@ ZIP 미리보기에서 파일·폴더를 체크하고 "반대 패널에 풀기"�
 
 [CI](.github/workflows/ci.yml)는 Rust 검사·테스트와 프런트엔드 검사·빌드를 나눠 실행합니다. Linux 의존성은 [설치 스크립트](scripts/install-linux-tauri-deps.sh)가 다운로드 시간 제한과 대체 미러 재시도를 적용해 설치하며, 실패 처리는 `bash scripts/test-install-linux-tauri-deps.sh`로 오프라인 검사합니다.
 
-[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml)는 main push와 PR에서 Windows·macOS의 Rust Clippy와 테스트를 실행합니다(Windows는 lib 테스트만). 릴리즈 preflight에는 포함되지 않습니다. [E2E](.github/workflows/e2e.yml)는 관련 파일을 바꾼 PR이나 수동 실행에서 실제 앱을 띄워 확인하며, 로컬에서는 `npm run test:e2e`를 사용합니다. 릴리즈를 막는 조건은 아닙니다.
+[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml)는 main push와 PR에서 Windows·macOS의 Rust Clippy와 테스트를 실행합니다(Windows는 lib 테스트만). 릴리즈 preflight에는 포함되지 않지만, `npm run release:push`는 Windows 검사가 성공해야 태그를 푸시합니다. [E2E](.github/workflows/e2e.yml)는 관련 파일을 바꾼 PR이나 수동 실행에서 실제 앱을 띄워 확인하며, 로컬에서는 `npm run test:e2e`를 사용합니다. 릴리즈를 막는 조건은 아닙니다.
 
 [Prepare Release Cache](.github/workflows/release-cache.yml)는 Rust 코드·의존성·빌드 설정을 main에 올릴 때 세 운영체제의 릴리즈 의존성을 미리 컴파일해 캐시만 준비합니다(문서만 바꾸면 실행하지 않음, Actions에서 수동 실행 가능). 릴리즈는 [공통 Rust 설정](.github/actions/setup-release-rust/action.yml)으로 이 캐시를 재사용하며, GitHub가 태그 간 캐시 공유를 제한하므로 새 의존성이 있으면 해당 main 실행이 성공한 뒤 릴리즈 태그를 푸시합니다.
 
@@ -135,7 +135,7 @@ ZIP 미리보기에서 파일·폴더를 체크하고 "반대 패널에 풀기"�
 3. `npm run verify:release`로 버전 일치, 전체 검사, 앱 빌드를 확인합니다. 현재 이 명령은 `--bundles app`을 사용하므로 macOS에서 실행합니다.
 4. `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `index.html`을 검토해 버전 커밋에 포함합니다. Cargo 실행으로 `src-tauri/Cargo.lock`의 앱 버전이 바뀌었다면 함께 포함합니다.
 5. 버전 커밋에 annotated tag `v<version>`을 생성합니다. 기존 릴리즈 태그는 재사용하거나 이동하지 않습니다.
-6. `git push origin main` 다음에 해당 태그를 푸시합니다. `npm run release:push`를 사용할 때도 먼저 대상 브랜치와 태그를 확인합니다.
+6. 대상 브랜치와 태그를 확인한 뒤 `npm run release:push`를 실행합니다(`gh` 로그인 필요). `main`을 푸시하고 해당 커밋의 Windows 검사가 성공한 경우에만 태그를 푸시합니다. 실패하거나 60분 안에 끝나지 않으면 태그를 올리지 않으며, 원인을 해결한 뒤 다시 실행합니다.
 
 `version-sync.cjs`가 npm 버전을 Tauri 설정·창 제목, Cargo manifest, HTML 제목에 반영합니다. npm의 `version` 스크립트는 Tauri 설정·Cargo manifest·`index.html`을 자동으로 스테이징하므로, 버전 업데이트 후 `git diff --cached`도 확인해야 합니다.
 

@@ -120,7 +120,7 @@ The checks required for each kind of change and the actual behavior of the Git h
 
 [CI](.github/workflows/ci.yml) runs the Rust checks and tests separately from the frontend checks and build. The [install script](scripts/install-linux-tauri-deps.sh) installs the Linux dependencies with download time limits and retries against alternative mirrors, and its failure handling is checked offline with `bash scripts/test-install-linux-tauri-deps.sh`.
 
-[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml) runs Rust Clippy and tests on Windows and macOS for pushes to main and pull requests (lib tests only on Windows). It is not part of the release preflight. [E2E](.github/workflows/e2e.yml) drives the real app for pull requests that touch related files, or when started manually; run it locally with `npm run test:e2e`. It does not gate releases.
+[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml) runs Rust Clippy and tests on Windows and macOS for pushes to main and pull requests (lib tests only on Windows). It is not part of the release preflight, but `npm run release:push` pushes the tag only after the Windows check succeeds. [E2E](.github/workflows/e2e.yml) drives the real app for pull requests that touch related files, or when started manually; run it locally with `npm run test:e2e`. It does not gate releases.
 
 [Prepare Release Cache](.github/workflows/release-cache.yml) only prepares a cache by precompiling the release dependencies of the three operating systems when Rust code, dependencies, or build settings land on main (it does not run for documentation-only changes and can be started manually from Actions). Releases reuse this cache through the shared [Rust setup](.github/actions/setup-release-rust/action.yml), and because GitHub limits cache sharing between tags, push the release tag after the corresponding run on main has succeeded when dependencies have changed.
 
@@ -135,7 +135,7 @@ A release keeps feature change commits separate from version change commits, and
 3. Run `npm run verify:release` to confirm the version match, all checks, and the app build. This command currently uses `--bundles app`, so run it on macOS.
 4. Review `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `index.html`, and include them in the version commit. If running Cargo changed the app version in `src-tauri/Cargo.lock`, include that as well.
 5. Create the annotated tag `v<version>` on the version commit. Existing release tags are neither reused nor moved.
-6. Push the tag after `git push origin main`. When you use `npm run release:push`, check the target branch and tag first as well.
+6. Check the target branch and tag, then run `npm run release:push` (requires a `gh` login). It pushes `main` and pushes the tag only after the Windows check of that commit succeeds. If the check fails or does not finish within 60 minutes, the tag is not pushed; fix the cause and run it again.
 
 `version-sync.cjs` writes the npm version into the Tauri configuration and window title, the Cargo manifest, and the HTML title. The npm `version` script stages the Tauri configuration, the Cargo manifest, and `index.html` automatically, so check `git diff --cached` after a version update as well.
 
