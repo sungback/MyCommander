@@ -118,7 +118,7 @@ ZIP 미리보기에서 파일·폴더를 체크하고 "반대 패널에 풀기"�
 
 ## CI와 릴리즈 캐시
 
-[CI](.github/workflows/ci.yml)는 Rust 검사·테스트와 프런트엔드 검사·빌드를 나눠 실행합니다. Linux 의존성은 [설치 스크립트](scripts/install-linux-tauri-deps.sh)가 다운로드 시간 제한과 대체 미러 재시도를 적용해 설치하며, 실패 처리는 `bash scripts/test-install-linux-tauri-deps.sh`로 오프라인 검사합니다.
+[CI](.github/workflows/ci.yml)는 Rust 검사·테스트와 프런트엔드 검사·빌드를 나눠 실행합니다. 프런트엔드 테스트는 [커버리지 기준](vitest.config.ts)에 못 미치면 실패하며, 로컬에서는 `npm run test:coverage`로 확인합니다. Linux 의존성은 [설치 스크립트](scripts/install-linux-tauri-deps.sh)가 다운로드 시간 제한과 대체 미러 재시도를 적용해 설치하며, 실패 처리는 `bash scripts/test-install-linux-tauri-deps.sh`로 오프라인 검사합니다.
 
 [CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml)는 main push와 PR에서 Windows·macOS의 Rust Clippy와 테스트를 실행합니다(Windows는 lib 테스트만). 릴리즈 preflight에는 포함되지 않지만, `npm run release:push`는 Windows 검사가 성공해야 태그를 푸시합니다. [E2E](.github/workflows/e2e.yml)는 관련 파일을 바꾼 PR이나 수동 실행에서 실제 앱을 띄워 확인하며, 로컬에서는 `npm run test:e2e`를 사용합니다. 릴리즈를 막는 조건은 아닙니다.
 

@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:release-assets": "bash scripts/test-verify-release-assets-fixtures.sh",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --testTimeout=15000",
     "test:all": "npm run test && npm run test:rust",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e/tsconfig.json",
     "lint": "eslint src e2e",

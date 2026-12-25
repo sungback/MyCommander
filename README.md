@@ -118,7 +118,7 @@ The checks required for each kind of change and the actual behavior of the Git h
 
 ## CI and the release cache
 
-[CI](.github/workflows/ci.yml) runs the Rust checks and tests separately from the frontend checks and build. The [install script](scripts/install-linux-tauri-deps.sh) installs the Linux dependencies with download time limits and retries against alternative mirrors, and its failure handling is checked offline with `bash scripts/test-install-linux-tauri-deps.sh`.
+[CI](.github/workflows/ci.yml) runs the Rust checks and tests separately from the frontend checks and build. The frontend tests fail below the [coverage thresholds](vitest.config.ts); check them locally with `npm run test:coverage`. The [install script](scripts/install-linux-tauri-deps.sh) installs the Linux dependencies with download time limits and retries against alternative mirrors, and its failure handling is checked offline with `bash scripts/test-install-linux-tauri-deps.sh`.
 
 [CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml) runs Rust Clippy and tests on Windows and macOS for pushes to main and pull requests (lib tests only on Windows). It is not part of the release preflight, but `npm run release:push` pushes the tag only after the Windows check succeeds. [E2E](.github/workflows/e2e.yml) drives the real app for pull requests that touch related files, or when started manually; run it locally with `npm run test:e2e`. It does not gate releases.
 

@@ -56,8 +56,9 @@ jobs:
       - name: ESLint
         run: npm run lint
 
-      - name: 프론트엔드 테스트 실행
-        run: npm run test
+      # 테스트를 돌리면서 vitest.config.ts의 커버리지 기준도 확인한다.
+      - name: 프론트엔드 테스트·커버리지 기준 확인
+        run: npm run test:coverage
 
       - name: 릴리즈 산출물 fixture 테스트
         run: npm run test:release-assets
