@@ -142,6 +142,61 @@ fn move_path_cross_filesystem_fallback_handles_directories() {
     let _ = fs::remove_dir_all(&tmp);
 }
 
+#[test]
+fn cross_filesystem_overwrite_preserves_original_target_when_source_removal_fails() {
+    let tmp = create_test_dir("cross_filesystem_overwrite_source_removal_failed");
+    fs::create_dir_all(&tmp).unwrap();
+    let source = tmp.join("source.txt");
+    let target = tmp.join("target.txt");
+    fs::write(&source, b"moving file").unwrap();
+    fs::write(&target, b"original target").unwrap();
+
+    let result = move_ops::move_with_backup(&target, None, || {
+        move_ops::move_path_across_filesystems(&source, &target, None, |path| {
+            assert_eq!(path, source);
+            assert_eq!(fs::read(&target).unwrap(), b"moving file");
+            Err("source removal denied".to_string())
+        })
+    });
+
+    let backups = fs::read_dir(&tmp)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path != &source && path != &target)
+        .collect::<Vec<_>>();
+    let backup_contents = backups.first().map(fs::read).transpose().unwrap();
+    let source_contents = fs::read(source).unwrap();
+    let target_contents = fs::read(target).unwrap();
+    fs::remove_dir_all(tmp).unwrap();
+
+    assert_eq!(backups.len(), 1);
+    assert_eq!(
+        backup_contents.as_deref(),
+        Some(b"original target".as_slice())
+    );
+    assert_eq!(source_contents, b"moving file");
+    assert_eq!(target_contents, b"moving file");
+    let error = result.unwrap_err();
+    assert!(error.contains("Copied to"), "{error}");
+    assert!(error.contains("source removal denied"), "{error}");
+    assert!(error.contains(backups[0].to_str().unwrap()), "{error}");
+}
+
+#[test]
+fn overwrite_move_restores_original_target_when_copy_never_reaches_destination() {
+    let tmp = create_test_dir("overwrite_move_failed_before_placement");
+    fs::create_dir_all(&tmp).unwrap();
+    let target = tmp.join("target.txt");
+    fs::write(&target, b"original target").unwrap();
+
+    let result = move_ops::move_with_backup(&target, None, || Err("copy failed".to_string()));
+
+    assert_eq!(result, Err("copy failed".to_string()));
+    assert_eq!(fs::read(&target).unwrap(), b"original target");
+    assert_eq!(fs::read_dir(&tmp).unwrap().count(), 1);
+    fs::remove_dir_all(tmp).unwrap();
+}
+
 #[cfg(unix)]
 #[test]
 fn cross_filesystem_move_cleans_temporary_destination_when_copy_fails() {

@@ -124,7 +124,14 @@ fn move_path_to_destination(
                 destination.display()
             ));
         }
-        return move_path_to_existing_destination(source, destination, cancel_flag);
+        return move_with_backup(destination, cancel_flag, || {
+            move_path_to_destination_with_rename(
+                source,
+                destination,
+                |source, destination| fs::rename(source, destination),
+                cancel_flag,
+            )
+        });
     }
 
     move_path_to_destination_with_rename(
@@ -165,10 +172,10 @@ fn merge_directory_into(
     fs::remove_dir(source).map_err(|e| e.to_string())
 }
 
-fn move_path_to_existing_destination(
-    source: &Path,
+pub(super) fn move_with_backup(
     destination: &Path,
     cancel_flag: Option<&AtomicBool>,
+    move_item: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     if is_operation_cancelled(cancel_flag) {
         return Err("Operation cancelled.".to_string());
@@ -177,29 +184,27 @@ fn move_path_to_existing_destination(
     let backup_destination = get_temporary_move_path(destination)?;
     fs::rename(destination, &backup_destination).map_err(|e| e.to_string())?;
 
-    match move_path_to_destination_with_rename(
-        source,
-        destination,
-        |source, destination| fs::rename(source, destination),
-        cancel_flag,
-    ) {
+    match move_item() {
         Ok(()) => {
             remove_path(&backup_destination)?;
             Ok(())
         }
-        // 이동이 실패하면 백업해 둔 기존 대상을 원래 이름으로 되돌려 데이터 손실을 막는다.
-        Err(move_error) => {
-            if !destination.exists() {
-                if let Err(restore_error) = fs::rename(&backup_destination, destination) {
-                    return Err(format!(
-                        "{move_error}; additionally failed to restore overwritten target: {restore_error}"
-                    ));
-                }
-            } else {
-                let _ = remove_path(&backup_destination);
+        Err(move_error) => match fs::symlink_metadata(destination) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                fs::rename(&backup_destination, destination).map_err(|restore_error| {
+                    format!(
+                        "{move_error}\nCould not restore the previous destination ({restore_error}). Its backup is at {}.",
+                        backup_destination.display()
+                    )
+                })?;
+                Err(move_error)
             }
-            Err(move_error)
-        }
+            // 원본 삭제가 실패하면 새 복사본이 이미 대상에 있을 수 있다. 어느 쪽도 지우지 않는다.
+            _ => Err(format!(
+                "{move_error}\nPrevious destination backup is at {}.",
+                backup_destination.display()
+            )),
+        },
     }
 }
 
@@ -217,16 +222,17 @@ where
         Ok(()) => Ok(()),
         // 다른 볼륨 사이에서는 rename이 불가능하므로 복사 후 삭제로 대체한다.
         Err(error) if error.kind() == ErrorKind::CrossesDevices => {
-            move_path_across_filesystems(source, destination, cancel_flag)
+            move_path_across_filesystems(source, destination, cancel_flag, remove_path)
         }
         Err(error) => Err(error.to_string()),
     }
 }
 
-fn move_path_across_filesystems(
+pub(super) fn move_path_across_filesystems(
     source: &Path,
     destination: &Path,
     cancel_flag: Option<&AtomicBool>,
+    remove_source: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let source_link_metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
     // 복사로 대체하면 링크가 가리키는 내용으로 바뀌므로 다른 볼륨으로의 링크 이동은 거부한다.
@@ -255,8 +261,13 @@ fn move_path_across_filesystems(
         return Err(error.to_string());
     }
 
-    // 복사와 rename이 모두 성공한 뒤에만 원본을 지운다.
-    remove_path(source)
+    remove_source(source).map_err(|error| {
+        format!(
+            "Copied to {} but could not remove the source at {} ({error}).",
+            destination.display(),
+            source.display()
+        )
+    })
 }
 
 /// 대상이 기존 폴더면 그 안으로, 아니면 항목 하나에 한해 대상 경로 자체를 새 이름으로 해석한다.
