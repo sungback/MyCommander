@@ -239,10 +239,7 @@ fn move_path_across_filesystems(
 
     // 임시 이름으로 먼저 복사하고 끝난 뒤에만 최종 이름으로 rename한다. 도중에 실패·취소돼도 대상 위치에 불완전한 항목이 남지 않는다.
     let temporary_destination = get_temporary_move_path(destination)?;
-    if let Err(error) = copy_path_preserving_links(source, &temporary_destination, cancel_flag) {
-        let _ = remove_path(&temporary_destination);
-        return Err(error);
-    }
+    copy_path_preserving_links(source, &temporary_destination, cancel_flag)?;
 
     // 복사하는 동안 같은 이름이 생겼다면 덮어쓰지 않고 중단한다.
     if destination.exists() {

@@ -96,30 +96,19 @@ fn copy_path(
             ));
         }
 
-        if let Err(error) =
-            copy_directory_recursive(source, destination, overwrite, preserve_links, cancel_flag)
-        {
-            // 실패한 부분 복사본은 새로 만든 경우에만 지운다. 덮어쓰기 모드에서는 기존 데이터가 섞여 있어 지우면 원본 대상을 잃는다.
-            if !overwrite {
-                let _ = remove_path(destination);
-            }
-            return Err(error);
-        }
-        return Ok(());
+        return copy_directory(source, destination, overwrite, preserve_links, cancel_flag);
     }
 
     copy_file_to_destination(source, destination, overwrite, cancel_flag)
 }
 
-fn copy_directory_recursive(
+fn copy_directory(
     source: &Path,
     destination: &Path,
     overwrite: bool,
     preserve_links: bool,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<(), String> {
-    use walkdir::WalkDir;
-
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -135,6 +124,24 @@ fn copy_directory_recursive(
             }
         })?;
     }
+
+    // 생성에 성공한 뒤에만 부분 복사본을 정리한다. 이름이 충돌하면 기존 대상은 그대로 둔다.
+    copy_directory_recursive(source, destination, overwrite, preserve_links, cancel_flag)
+        .inspect_err(|_| {
+            if !overwrite {
+                let _ = remove_path(destination);
+            }
+        })
+}
+
+fn copy_directory_recursive(
+    source: &Path,
+    destination: &Path,
+    overwrite: bool,
+    preserve_links: bool,
+    cancel_flag: Option<&AtomicBool>,
+) -> Result<(), String> {
+    use walkdir::WalkDir;
 
     // 새로 만든 폴더의 권한은 내용을 다 쓴 뒤에 옮긴다. 읽기 전용 폴더도 채울 수 있어야 한다.
     let mut created_directories = Vec::new();
@@ -295,4 +302,44 @@ fn copy_file_without_overwrite(source: &Path, destination: &Path) -> Result<(), 
     copy_file_with_metadata(source, destination).inspect_err(|_| {
         let _ = fs::remove_file(destination);
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn directory_copy_preserves_destination_created_after_validation() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("mycommander_copy_collision_{suffix}"));
+        let source = root.join("source");
+        let destination = root.join("destination");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join("source.txt"), b"source").unwrap();
+        fs::create_dir(&destination).unwrap();
+        let existing = destination.join("existing.txt");
+        fs::write(&existing, b"existing").unwrap();
+
+        // 사전 검사는 통과했지만 실제 생성 시점에는 대상이 이미 있는 상황을 재현한다.
+        let result = copy_directory(&source, &destination, false, false, None);
+        let existing_contents = fs::read(existing);
+        let source_contents = fs::read(source.join("source.txt"));
+        let copied = destination.join("source.txt").exists();
+        fs::remove_dir_all(root).unwrap();
+
+        assert_eq!(
+            result,
+            Err(format!(
+                "Target path already exists: {}",
+                destination.display()
+            ))
+        );
+        assert_eq!(existing_contents.unwrap(), b"existing");
+        assert_eq!(source_contents.unwrap(), b"source");
+        assert!(!copied);
+    }
 }
