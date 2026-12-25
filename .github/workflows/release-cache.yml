@@ -13,6 +13,7 @@ on:
       - "scripts/install-linux-tauri-deps.sh"
       - ".cargo/**"
       - "rust-toolchain*"
+      - ".nvmrc"
       - ".github/actions/setup-js/**"
       - ".github/actions/setup-release-rust/**"
       - ".github/workflows/release-cache.yml"

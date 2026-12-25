@@ -15,9 +15,15 @@ runs:
   using: composite
   steps:
     - name: Rust 설치
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: ${{ inputs.target }}
+      shell: bash
+      env:
+        RUST_TARGET: ${{ inputs.target }}
+      # 버전과 구성 요소는 rust-toolchain.toml에서 읽는다.
+      run: |
+        rustup toolchain install
+        if [[ -n "$RUST_TARGET" ]]; then
+          rustup target add "$RUST_TARGET"
+        fi
 
     - name: 릴리즈 의존성 캐시
       uses: swatinem/rust-cache@v2

@@ -5,7 +5,9 @@ runs:
   using: composite
   steps:
     - name: Rust 설치
-      uses: dtolnay/rust-toolchain@stable
+      shell: bash
+      # 버전과 구성 요소는 rust-toolchain.toml에서 읽는다.
+      run: rustup toolchain install
 
     - name: Rust 캐시 설정
       uses: swatinem/rust-cache@v2
