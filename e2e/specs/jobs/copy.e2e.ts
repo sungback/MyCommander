@@ -10,9 +10,9 @@ describe("F5 복사", () => {
     const dst = createFixtureDir("copy-dst");
 
     const left = await goHome(0);
-    await openEntry(left, "copy-src");
+    await openEntry(left, path.basename(src));
     const right = await goHome(1);
-    await openEntry(right, "copy-dst");
+    await openEntry(right, path.basename(dst));
 
     await selectEntry(left, "file.txt");
 
@@ -27,5 +27,6 @@ describe("F5 복사", () => {
 
     await entryIn(right, "file.txt").waitForDisplayed({ timeout: 20000, timeoutMsg: "반대 패널에 복사된 파일이 나타나지 않았습니다" });
     expect(fs.readFileSync(path.join(dst, "file.txt"), "utf8")).toBe("copy-me");
-    expect(fs.existsSync(path.join(src, "file.txt"))).toBe(true);  });
+    expect(fs.readFileSync(path.join(src, "file.txt"), "utf8")).toBe("copy-me");
+  });
 });

@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { pushRelease } = require("./push-release.cjs");
+const { verifyReleaseRef, verifyReleaseGate } = require("./verify-release-ref.cjs");
 
 const createDeps = ({ jobs, tagCommit = "abc", mainCommit = "abc" }) => {
   const pushed = [];
@@ -51,4 +52,60 @@ test("pushes nothing when the tag is not the tip of main", async () => {
   const deps = createDeps({ jobs: [], tagCommit: "old" });
   await assert.rejects(pushRelease("v1.0.0", deps), /tip of main/);
   assert.deepEqual(deps.pushed, []);
+});
+
+const tagRef = "refs/tags/v1.0.0";
+const releaseEnv = { GITHUB_EVENT_NAME: "push", GITHUB_REF: tagRef, GITHUB_SHA: "abc" };
+
+const createReleaseDeps = ({ remoteTags = `abc\t${tagRef}`, windowsConclusion = "success" } = {}) => {
+  const listRequests = [];
+  const deps = createDeps({ jobs: [{ status: "completed", conclusion: windowsConclusion }] });
+  const capture = deps.capture;
+  deps.capture = (command, args) => {
+    if (command === "git" && args[0] === "ls-remote") return remoteTags;
+    if (command === "gh" && args[1] === "list") listRequests.push(args);
+    return capture(command, args);
+  };
+  return { ...deps, listRequests };
+};
+
+test("rejects a mismatched trigger tag before checking Windows", async () => {
+  const deps = createReleaseDeps();
+  await assert.rejects(verifyReleaseGate("1.0.0", { ...releaseEnv, GITHUB_REF: "refs/tags/v0.0.0" }, deps), /must match/);
+  assert.equal(deps.listRequests.length, 0);
+});
+
+test("requires an existing remote tag at the checkout for manual runs", () => {
+  const manual = { ...releaseEnv, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/main" };
+  for (const remoteTags of ["", `different\t${tagRef}`]) {
+    assert.throws(() => verifyReleaseRef("1.0.0", manual, createReleaseDeps({ remoteTags })), /must already point/);
+  }
+  assert.deepEqual(verifyReleaseRef("1.0.0", manual, createReleaseDeps()), { tag: "v1.0.0", sha: "abc" });
+  assert.throws(
+    () => verifyReleaseRef("1.0.0", { ...manual, GITHUB_REF: "refs/heads/feature" }, createReleaseDeps()),
+    /must match/,
+  );
+});
+
+test("uses the peeled annotated-tag commit to scope the Windows gate to main", async () => {
+  const deps = createReleaseDeps({ remoteTags: `tag-object\t${tagRef}\nabc\t${tagRef}^{}` });
+  assert.deepEqual(
+    await verifyReleaseGate("1.0.0", { ...releaseEnv, GITHUB_SHA: "tag-object" }, deps),
+    { tag: "v1.0.0", sha: "abc" },
+  );
+  assert.deepEqual(deps.listRequests[0], [
+    "run", "list", "--workflow", "ci-cross-platform.yml", "--branch", "main", "--commit", "abc",
+    "--event", "push", "--limit", "1", "--json", "databaseId",
+  ]);
+});
+
+test("rejects a moved tag even when the new commit has a passing Windows check", async () => {
+  const deps = createReleaseDeps();
+  await assert.rejects(verifyReleaseGate("1.0.0", { ...releaseEnv, GITHUB_SHA: "old" }, deps), /does not match/);
+  assert.equal(deps.listRequests.length, 0);
+});
+
+test("rejects release creation if Windows failed on the correct commit", async () => {
+  const deps = createReleaseDeps({ windowsConclusion: "failure" });
+  await assert.rejects(verifyReleaseGate("1.0.0", releaseEnv, deps), /failure/);
 });

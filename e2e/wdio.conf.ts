@@ -6,14 +6,18 @@ import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const binaryName = process.platform === "win32" ? "mycommander.exe" : "mycommander";
+const smokeSpecs = [
+  "./specs/ui/smoke.e2e.ts",
+  "./specs/jobs/copy.e2e.ts",
+  "./specs/jobs/delete.e2e.ts",
+];
 
 // 실제 앱 데이터(window-state, 크기 캐시, 작업 큐)를 건드리지 않도록 HOME을 임시 폴더로 바꿔 앱을 띄운다.
 let tempHome = "";
 
 export const config = {
   runner: "local",
-  // 작업(복사·삭제)을 만드는 스펙은 마지막에 실행한다. 진행 대화상자가 닫히지 않는 상태로 남아도 다른 스펙에 영향이 없게 한다.
-  specs: ["./specs/ui/**/*.e2e.ts", "./specs/jobs/**/*.e2e.ts"],
+  specs: process.env.E2E_SMOKE === "1" ? smokeSpecs : ["./specs/**/*.e2e.ts"],
   maxInstances: 1,
   capabilities: [
     {
@@ -41,8 +45,7 @@ export const config = {
   },
 
   // 스펙 파일이 바뀌어도 앱 프로세스는 재시작되지 않고 같은 인스턴스를 쓴다(performance.timeOrigin으로 확인).
-  // 앞 스펙이 남긴 대화상자(예: "Deleting Files..." 진행 대화상자)가 다음 스펙의 클릭을 막은 적이 있어
-  // (CI 실행 45837773620 등) 테스트마다 화면을 새로고침하고 남은 대화상자를 닫는다.
+  // 남은 대화상자를 닫고 두 패널을 픽스처 홈으로 돌려 테스트마다 같은 화면에서 시작한다.
   async beforeTest() {
     const { resetUiState } = await import("./helpers/navigation");
     await resetUiState();

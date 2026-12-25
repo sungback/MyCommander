@@ -20,6 +20,7 @@ A dual-pane desktop file manager built with Tauri v2, React 19, TypeScript, and 
 
 - Node.js 22 (latest release of the 22 line) and npm. CI also uses Node.js 22.
 - Rust stable
+- Python 3 is required for full verification on macOS and Linux.
 - macOS: Xcode Command Line Tools
 - Windows: Visual Studio C++ Build Tools
 - Linux: WebKitGTK and the other Tauri v2 build dependencies
@@ -120,9 +121,9 @@ The checks required for each kind of change and the actual behavior of the Git h
 
 ## CI and the release cache
 
-[CI](.github/workflows/ci.yml) runs the Rust checks and tests separately from the frontend checks and build. The frontend tests fail below the [coverage thresholds](vitest.config.ts); check them locally with `npm run test:coverage`. The [install script](scripts/install-linux-tauri-deps.sh) installs the Linux dependencies with download time limits and retries against alternative mirrors, and its failure handling is checked offline with `bash scripts/test-install-linux-tauri-deps.sh`.
+[CI](.github/workflows/ci.yml) and local `npm run verify` use the same frontend and tooling checks. `npm run verify:frontend-tests` runs type checking, lint, tests, and [coverage thresholds](vitest.config.ts). `npm run verify:tooling` checks Tauri registration and permissions, release tooling, and the [Linux dependency installer's](scripts/install-linux-tauri-deps.sh) retry behavior in offline fixtures on macOS and Linux. The installer fixtures can run in WSL on Windows.
 
-[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml) runs Rust Clippy and tests on Windows and macOS for pushes to main and pull requests (lib tests only on Windows). It is not part of the release preflight, but `npm run release:push` pushes the tag only after the Windows check succeeds. [E2E](.github/workflows/e2e.yml) drives the real app for pull requests that touch related files, or when started manually; run it locally with `npm run test:e2e`. It does not gate releases.
+[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml) runs Rust Clippy and tests on Windows and macOS for pushes to `main` and pull requests (lib tests only on Windows). [E2E](.github/workflows/e2e.yml) checks app launch, copy, and deletion of a test file after relevant pushes to `main`. Relevant pull requests and manual runs execute the full suite. Run it locally with `npm run test:e2e`. E2E runs independently of release publication.
 
 [Prepare Release Cache](.github/workflows/release-cache.yml) only prepares a cache by precompiling the release dependencies of the three operating systems when Rust code, dependencies, or build settings land on main (it does not run for documentation-only changes and can be started manually from Actions). Releases reuse this cache through the shared [Rust setup](.github/actions/setup-release-rust/action.yml), and because GitHub limits cache sharing between tags, push the release tag after the corresponding run on main has succeeded when dependencies have changed.
 
@@ -141,7 +142,7 @@ A release keeps feature change commits separate from version change commits, and
 
 `version-sync.cjs` writes the npm version into the Tauri configuration and window title, the Cargo manifest, and the HTML title. The npm `version` script stages the Tauri configuration, the Cargo manifest, and `index.html` automatically, so check `git diff --cached` after a version update as well.
 
-A GitHub release starts on a `v*` tag push or a manual workflow run. After CI and the platform builds, the draft release is published once it passes the asset verification. The actual procedure is defined by [release.yml](.github/workflows/release.yml) and the [release asset verification script](scripts/verify-release-assets.sh).
+A GitHub release starts on a `v*` tag push or a manual run on `main` or the matching tag. Draft creation and builds require an existing remote version tag at the run's commit and a successful Windows check from that commit's push to `main`. The workflow verifies the tag and assets before publication. [Release workflow](.github/workflows/release.yml) · [Release asset verification](scripts/verify-release-assets.sh)
 
 ## Troubleshooting
 

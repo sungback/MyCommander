@@ -2,6 +2,19 @@ name: "E2E"
 
 # 실제 Tauri 앱(WKWebView)을 띄워 확인하는 E2E. 릴리즈 게이트가 아니며, 안정화될 때까지 별도 워크플로로 둔다.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "e2e/**"
+      - "src/**"
+      - "src-tauri/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "rust-toolchain.toml"
+      - ".nvmrc"
+      - ".github/actions/setup-*/**"
+      - ".github/workflows/e2e.yml"
   pull_request:
     paths:
       - "e2e/**"
@@ -24,7 +37,7 @@ concurrency:
 
 jobs:
   e2e-macos:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: 저장소 체크아웃
@@ -50,6 +63,8 @@ jobs:
           fi
 
       - name: E2E 실행
+        env:
+          E2E_SMOKE: ${{ github.event_name == 'push' && '1' || '0' }}
         run: npm run test:e2e
 
       - name: 실패 진단 산출물 업로드

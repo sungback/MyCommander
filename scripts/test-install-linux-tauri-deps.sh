@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # Exercise network failures offline without sudo access or changes to the host's APT sources.
 set -euo pipefail
+# 모의 실행 파일은 POSIX shebang과 실행 권한을 사용한다. Windows에서는 WSL에서 실행한다.
+case "$(uname -s)" in
+  CYGWIN*|MINGW*|MSYS*)
+    echo "Linux dependency fixture tests require a POSIX host. Skipped on native Windows; run in WSL to verify."
+    exit 0
+    ;;
+esac
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 python3 - "${script_dir}/install-linux-tauri-deps.sh" <<'PY'
 import json

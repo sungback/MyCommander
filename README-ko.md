@@ -20,6 +20,7 @@ Tauri v2 + React 19 + TypeScript + Rust로 만든 듀얼 패널 데스크톱 파
 
 - Node.js 22 계열 최신 버전과 npm. CI도 Node.js 22를 사용합니다.
 - Rust stable
+- macOS·Linux에서 전체 검사를 실행하려면 Python 3이 필요합니다.
 - macOS: Xcode Command Line Tools
 - Windows: Visual Studio C++ Build Tools
 - Linux: WebKitGTK 등 Tauri v2 빌드 의존성
@@ -120,9 +121,9 @@ ZIP 미리보기에서 파일·폴더를 체크하고 "반대 패널에 풀기"�
 
 ## CI와 릴리즈 캐시
 
-[CI](.github/workflows/ci.yml)는 Rust 검사·테스트와 프런트엔드 검사·빌드를 나눠 실행합니다. 프런트엔드 테스트는 [커버리지 기준](vitest.config.ts)에 못 미치면 실패하며, 로컬에서는 `npm run test:coverage`로 확인합니다. Linux 의존성은 [설치 스크립트](scripts/install-linux-tauri-deps.sh)가 다운로드 시간 제한과 대체 미러 재시도를 적용해 설치하며, 실패 처리는 `bash scripts/test-install-linux-tauri-deps.sh`로 오프라인 검사합니다.
+[CI](.github/workflows/ci.yml)와 로컬 `npm run verify`는 같은 프런트엔드·도구 검사 명령을 실행합니다. `npm run verify:frontend-tests`는 타입·린트·테스트와 [커버리지 기준](vitest.config.ts)을 확인합니다. `npm run verify:tooling`은 Tauri 등록·권한과 릴리즈 도구를 확인하고, macOS·Linux에서 [Linux 의존성 설치](scripts/install-linux-tauri-deps.sh)의 재시도를 오프라인으로 검사합니다. Windows 네이티브 환경에서는 이 설치 테스트만 건너뛰며, WSL에서 실행할 수 있습니다.
 
-[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml)는 main push와 PR에서 Windows·macOS의 Rust Clippy와 테스트를 실행합니다(Windows는 lib 테스트만). 릴리즈 preflight에는 포함되지 않지만, `npm run release:push`는 Windows 검사가 성공해야 태그를 푸시합니다. [E2E](.github/workflows/e2e.yml)는 관련 파일을 바꾼 PR이나 수동 실행에서 실제 앱을 띄워 확인하며, 로컬에서는 `npm run test:e2e`를 사용합니다. 릴리즈를 막는 조건은 아닙니다.
+[CI (Windows/macOS)](.github/workflows/ci-cross-platform.yml)는 `main` 푸시와 PR에서 Windows·macOS의 Rust Clippy와 테스트를 실행합니다(Windows는 lib 테스트만). [E2E](.github/workflows/e2e.yml)는 관련 파일이 `main`에 푸시되면 macOS에서 앱 시작·복사·테스트 파일 삭제를 확인합니다. 관련 PR과 수동 실행은 전체 E2E를 실행하며, 로컬 명령은 `npm run test:e2e`입니다. E2E 결과는 릴리즈 공개 조건에 포함되지 않습니다.
 
 [Prepare Release Cache](.github/workflows/release-cache.yml)는 Rust 코드·의존성·빌드 설정을 main에 올릴 때 세 운영체제의 릴리즈 의존성을 미리 컴파일해 캐시만 준비합니다(문서만 바꾸면 실행하지 않음, Actions에서 수동 실행 가능). 릴리즈는 [공통 Rust 설정](.github/actions/setup-release-rust/action.yml)으로 이 캐시를 재사용하며, GitHub가 태그 간 캐시 공유를 제한하므로 새 의존성이 있으면 해당 main 실행이 성공한 뒤 릴리즈 태그를 푸시합니다.
 
@@ -141,7 +142,7 @@ ZIP 미리보기에서 파일·폴더를 체크하고 "반대 패널에 풀기"�
 
 `version-sync.cjs`가 npm 버전을 Tauri 설정·창 제목, Cargo manifest, HTML 제목에 반영합니다. npm의 `version` 스크립트는 Tauri 설정·Cargo manifest·`index.html`을 자동으로 스테이징하므로, 버전 업데이트 후 `git diff --cached`도 확인해야 합니다.
 
-GitHub 릴리즈는 `v*` 태그 푸시 또는 수동 워크플로 실행으로 시작됩니다. CI와 플랫폼별 빌드 후 draft release의 산출물 검사를 통과하면 공개합니다. 자세한 실제 절차는 [release.yml](.github/workflows/release.yml)과 [산출물 검사 스크립트](scripts/verify-release-assets.sh)를 기준으로 합니다.
+GitHub 릴리즈는 `v*` 태그 푸시 또는 `main`이나 해당 태그에서의 수동 실행으로 시작됩니다. 원격에 이미 있는 버전 태그가 실행 대상 커밋을 가리키고, 해당 커밋의 `main` 푸시에서 Windows 검사가 통과해야 초안 생성과 빌드를 시작합니다. 공개 전에는 태그와 산출물을 다시 확인합니다. [릴리즈 워크플로](.github/workflows/release.yml) · [산출물 검사 스크립트](scripts/verify-release-assets.sh)
 
 ## 문제 해결
 

@@ -10,7 +10,7 @@ describe("Shift+F8 영구 삭제", () => {
     const dir = createFixtureDir("delete-me", { "gone.txt": "bye", "keep.txt": "stay" });
 
     const panel = await goHome(0);
-    await openEntry(panel, "delete-me");
+    await openEntry(panel, path.basename(dir));
     await selectEntry(panel, "gone.txt");
 
     const dialog = $('[role="dialog"]');
@@ -24,6 +24,7 @@ describe("Shift+F8 영구 삭제", () => {
 
     await entryIn(panel, "gone.txt").waitForExist({ reverse: true, timeout: 20000, timeoutMsg: "삭제한 파일이 목록에서 사라지지 않았습니다" });
     expect(fs.existsSync(path.join(dir, "gone.txt"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, "keep.txt"))).toBe(true);
-    await expect(entryIn(panel, "keep.txt")).toExist();  });
+    expect(fs.readFileSync(path.join(dir, "keep.txt"), "utf8")).toBe("stay");
+    await expect(entryIn(panel, "keep.txt")).toExist();
+  });
 });

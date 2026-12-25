@@ -50,27 +50,11 @@ jobs:
       - name: 공통 JS 환경 준비
         uses: ./.github/actions/setup-js
 
-      - name: TypeScript 타입 체크
-        run: npm run typecheck
+      - name: Tauri 연결과 빌드·릴리즈 도구 검사
+        run: npm run verify:tooling
 
-      - name: ESLint
-        run: npm run lint
-
-      # 테스트를 돌리면서 vitest.config.ts의 커버리지 기준도 확인한다.
-      - name: 프론트엔드 테스트·커버리지 기준 확인
-        run: npm run test:coverage
-
-      - name: 릴리즈 산출물 fixture 테스트
-        run: npm run test:release-assets
-
-      - name: 릴리즈 태그 푸시 조건 테스트
-        run: npm run test:release-push
-
-      - name: Linux 의존성 설치 실패·재시도 테스트
-        run: bash scripts/test-install-linux-tauri-deps.sh
-
-      - name: Tauri 명령·권한 정합성 검사
-        run: npm run verify:tauri-commands
+      - name: 타입·린트·프런트엔드 테스트와 커버리지 검사
+        run: npm run verify:frontend-tests
 
   build:
     runs-on: ubuntu-latest

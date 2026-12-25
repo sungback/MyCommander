@@ -8,10 +8,7 @@ export const PANEL_SELECTOR = '[role="listbox"][data-panel-id]';
 // 앱은 저장된 상태가 없으면 루트("/")에서 시작한다. 임시 HOME의 픽스처를 보려면 홈 버튼으로 이동한다.
 // 첫 번째 주소 표시줄과 첫 번째 패널이 왼쪽 패널이다.
 export async function goHomeInFirstPanel(): Promise<ReturnType<typeof $>> {
-  const panel = $(PANEL_SELECTOR);
-  await panel.waitForDisplayed({ timeout: 20000 });
-  await $('button[title="Go to home directory"]').click();
-  return panel;
+  return goHome(0);
 }
 
 // 임베디드 드라이버의 element.click()은 mousedown·포커스 이벤트를 일으키지 않아 앱이 선택·포커스를 처리하지 않는다.
@@ -39,7 +36,11 @@ export async function goHome(panelIndex: number): Promise<ReturnType<typeof $>> 
   const panel = await panelAt(panelIndex);
   await panel.waitForDisplayed({ timeout: 20000 });
   const homeButtons = await $$('button[title="Go to home directory"]');
-  await pointerClick(homeButtons[panelIndex]);
+  await repeatUntil(
+    () => pointerClick(homeButtons[panelIndex]),
+    () => entryIn(panel, "alpha.txt").isDisplayed(),
+    "임시 홈의 초기 파일이 보이지 않습니다",
+  );
   return panel;
 }
 
@@ -107,10 +108,13 @@ export async function openEntry(panel: ReturnType<typeof $>, name: string): Prom
   );
 }
 
-// 이 스펙 전용 픽스처 폴더를 임시 HOME 아래에 만든다.
+// 재시도에서도 이전 복사본이나 삭제 결과를 재사용하지 않도록 매번 새 폴더를 만든다.
 export function createFixtureDir(name: string, files: Record<string, string> = {}): string {
-  const dir = path.join(process.env.E2E_HOME as string, name);
-  fs.mkdirSync(dir, { recursive: true });
+  const home = process.env.E2E_HOME;
+  if (!home) {
+    throw new Error("E2E_HOME is required for file fixtures");
+  }
+  const dir = fs.mkdtempSync(path.join(home, `${name}-`));
   for (const [fileName, content] of Object.entries(files)) {
     fs.writeFileSync(path.join(dir, fileName), content);
   }
@@ -121,7 +125,10 @@ export function createFixtureDir(name: string, files: Record<string, string> = {
 // 일반 대화상자는 Esc로 닫힌다. 진행 대화상자는 활성 작업이 있으면 Esc가 막히고 Cancel/Close 버튼으로만 닫힌다.
 // (browser.refresh()는 내장 드라이버 세션을 끊으므로 쓰지 않는다.)
 export async function resetUiState(): Promise<void> {
-  await $(PANEL_SELECTOR).waitForDisplayed({ timeout: 20000 });
+  await browser.waitUntil(async () => (await $$(PANEL_SELECTOR).length) === 2, {
+    timeout: 20000,
+    timeoutMsg: "파일 패널 2개가 나타나지 않았습니다",
+  });
   await repeatUntil(
     async () => {
       await browser.keys([Key.Escape]);
@@ -138,4 +145,8 @@ export async function resetUiState(): Promise<void> {
     "남아 있는 대화상자를 닫지 못했습니다(진행 대화상자가 활성 작업 때문에 닫히지 않는 상태일 수 있음)",
     8000,
   );
+  await goHome(1);
+  const first = await goHome(0);
+  await pointerClick(entryIn(first, "alpha.txt"));
+  await selectEntry(first, "alpha.txt");
 }

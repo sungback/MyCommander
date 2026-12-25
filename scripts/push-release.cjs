@@ -26,7 +26,7 @@ const waitForWindowsCheck = async (sha, deps) => {
   while (deps.now() < deadline) {
     const [latest] = JSON.parse(
       deps.capture("gh", [
-        "run", "list", "--workflow", WORKFLOW, "--commit", sha,
+        "run", "list", "--workflow", WORKFLOW, "--branch", "main", "--commit", sha,
         "--event", "push", "--limit", "1", "--json", "databaseId",
       ]),
     );
@@ -40,7 +40,7 @@ const waitForWindowsCheck = async (sha, deps) => {
       if (job?.status === "completed") {
         if (job.conclusion === "success") return;
         throw new Error(
-          `Windows check ended with "${job.conclusion}" (run ${latest.databaseId}). The tag was not pushed.`,
+          `Windows check ended with "${job.conclusion}" (run ${latest.databaseId}).`,
         );
       }
     }
@@ -49,7 +49,7 @@ const waitForWindowsCheck = async (sha, deps) => {
     await deps.sleep(POLL_INTERVAL_MS);
   }
 
-  throw new Error("Timed out waiting for the Windows check. The tag was not pushed.");
+  throw new Error("Timed out waiting for the Windows check.");
 };
 
 /** main을 올리고 Windows 검사를 통과한 뒤에만 릴리즈 태그를 올린다. */
@@ -70,11 +70,13 @@ const pushRelease = async (releaseTag, deps) => {
   deps.run("git", ["push", "origin", releaseTag]);
 };
 
-module.exports = { pushRelease };
+const releaseCommandDeps = { run, capture, sleep, now: Date.now, log: console.log };
+
+module.exports = { pushRelease, releaseCommandDeps, waitForWindowsCheck };
 
 if (require.main === module) {
   const { version } = require("../package.json");
-  pushRelease(`v${version}`, { run, capture, sleep, now: Date.now, log: console.log }).catch(
+  pushRelease(`v${version}`, releaseCommandDeps).catch(
     (error) => {
       console.error(error.message);
       process.exit(1);
