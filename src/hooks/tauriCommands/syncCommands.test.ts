@@ -14,10 +14,22 @@ const makeRawItem = (status: string) => ({
   right_path: "/right/file.txt",
   left_kind: "file",
   right_kind: "file",
+  left_revision: "revision-left",
+  right_revision: "revision-right",
   status,
 });
 
 describe("syncCommands", () => {
+  it("passes the compared revisions and exact paths to copy_sync_file", async () => {
+    await syncCommands.copySyncFile("/left/file.txt", "/right/File.txt", "revision-left", "revision-right");
+    expect(mockInvoke).toHaveBeenCalledWith("copy_sync_file", {
+      source_path: "/left/file.txt",
+      target_path: "/right/File.txt",
+      source_revision: "revision-left",
+      target_revision: "revision-right",
+    });
+  });
+
   describe("compareDirectories", () => {
     it("calls compare_directories with snake_case args", async () => {
       mockInvoke.mockResolvedValue({ items: [], skipped: [] });
@@ -38,6 +50,8 @@ describe("syncCommands", () => {
         rightPath: "/right/file.txt",
         leftKind: "file",
         rightKind: "file",
+        leftRevision: "revision-left",
+        rightRevision: "revision-right",
         status: "Identical",
       });
     });

@@ -95,6 +95,7 @@ pub fn run() {
             commands::drag_commands::write_files_to_pasteboard,
             commands::git_commands::get_git_status,
             commands::sync_commands::compare_directories,
+            commands::sync_commands::copy_sync_file,
             commands::file_watch_commands::sync_watched_directories,
         ])
         .run(tauri::generate_context!())

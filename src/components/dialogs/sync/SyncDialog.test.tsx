@@ -8,6 +8,7 @@ const {
   mockCompareDirectories,
   mockCheckTransferSpace,
   mockCopyFiles,
+  mockCopySyncFile,
   mockRefreshPanel,
   mockSetSelection,
   mockPanelFiles,
@@ -17,6 +18,7 @@ const {
   mockCompareDirectories: vi.fn(),
   mockCheckTransferSpace: vi.fn(),
   mockCopyFiles: vi.fn(),
+  mockCopySyncFile: vi.fn(),
   mockRefreshPanel: vi.fn(),
   mockSetSelection: vi.fn(),
   mockPanelFiles: { left: [] as unknown[], right: [] as unknown[] },
@@ -57,6 +59,7 @@ vi.mock("../../../hooks/useFileSystem", () => ({
       return Array.isArray(value) ? { items: value, skipped: [] } : value;
     },
     copyFiles: mockCopyFiles,
+    copySyncFile: mockCopySyncFile,
     checkTransferSpace: mockCheckTransferSpace,
   }),
   getErrorMessage: (error: unknown, fallback: string) =>
@@ -68,6 +71,7 @@ describe("SyncDialog", () => {
     mockCloseDialog.mockReset();
     mockCompareDirectories.mockReset();
     mockCopyFiles.mockReset();
+    mockCopySyncFile.mockReset();
     mockCheckTransferSpace.mockReset();
     useTransferSpaceWarningStore.setState({ pending: null });
     mockRefreshPanel.mockReset();
@@ -130,9 +134,11 @@ describe("SyncDialog", () => {
       {
         relPath: "docs/report.md",
         leftPath: "/left/docs/report.md",
-        rightPath: "/right/docs/report.md",
+        rightPath: "/right/docs/Report.md",
         leftKind: "file",
         rightKind: "file",
+        leftRevision: "left-revision",
+        rightRevision: "right-revision",
         status: "LeftNewer",
         direction: "toRight",
       },
@@ -147,11 +153,11 @@ describe("SyncDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Synchronize" }));
 
     await waitFor(() => {
-      expect(mockCopyFiles).toHaveBeenCalledWith(
-        ["/left/docs/report.md"],
-        "/right/docs/report.md",
-        false,
-        true
+      expect(mockCopySyncFile).toHaveBeenCalledWith(
+        "/left/docs/report.md",
+        "/right/docs/Report.md",
+        "left-revision",
+        "right-revision"
       );
     });
   });
@@ -291,7 +297,7 @@ describe("SyncDialog", () => {
   });
 
   it("exposes synchronization progress while a copy is running", async () => {
-    let resolveCopy: (value: unknown[]) => void = () => {};
+    let resolveCopy: () => void = () => {};
     mockCompareDirectories.mockResolvedValue([
       {
         relPath: "docs/report.md",
@@ -299,12 +305,14 @@ describe("SyncDialog", () => {
         rightPath: "/right/docs/report.md",
         leftKind: "file",
         rightKind: "file",
+        leftRevision: "left-revision",
+        rightRevision: "right-revision",
         status: "LeftNewer",
         direction: "toRight",
       },
     ]);
-    mockCopyFiles.mockReturnValue(
-      new Promise((resolve) => {
+    mockCopySyncFile.mockReturnValue(
+      new Promise<void>((resolve) => {
         resolveCopy = resolve;
       })
     );
@@ -324,7 +332,7 @@ describe("SyncDialog", () => {
     expect(progress).toHaveAttribute("aria-valuemax", "1");
     expect(progress).toHaveAttribute("aria-valuenow", "0");
 
-    resolveCopy([]);
+    resolveCopy();
 
     await waitFor(() => {
       expect(mockCloseDialog).toHaveBeenCalled();
@@ -339,6 +347,8 @@ describe("SyncDialog", () => {
         rightPath: "/right/docs/report.md",
         leftKind: "file",
         rightKind: "file",
+        leftRevision: "left-revision",
+        rightRevision: "right-revision",
         status: "LeftNewer",
         direction: "toRight",
       },
@@ -348,12 +358,14 @@ describe("SyncDialog", () => {
         rightPath: "/right/docs/fail.md",
         leftKind: "file",
         rightKind: "file",
+        leftRevision: "left-revision",
+        rightRevision: "right-revision",
         status: "LeftNewer",
         direction: "toRight",
       },
     ]);
-    mockCopyFiles
-      .mockResolvedValueOnce([])
+    mockCopySyncFile
+      .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new Error("Permission denied"));
 
     render(<SyncDialog />);
@@ -365,7 +377,7 @@ describe("SyncDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Synchronize" }));
 
     await waitFor(() => {
-      expect(mockCopyFiles).toHaveBeenCalledTimes(2);
+      expect(mockCopySyncFile).toHaveBeenCalledTimes(2);
     });
 
     expect(mockRefreshPanel).toHaveBeenCalledWith("left");
@@ -374,6 +386,65 @@ describe("SyncDialog", () => {
     expect(
       await screen.findByText(/1 item failed to synchronize: docs\/fail\.md \(Permission denied\)\./)
     ).toBeInTheDocument();
+  });
+
+  it("reports a file changed since comparison and lets the user compare again", async () => {
+    mockCompareDirectories.mockResolvedValue([
+      {
+        relPath: "Report.md",
+        leftPath: "/left/Report.md",
+        rightPath: "/right/report.md",
+        leftKind: "file",
+        rightKind: "file",
+        leftRevision: "left-revision",
+        rightRevision: "right-revision",
+        status: "RightNewer",
+        direction: "toLeft",
+      },
+    ]);
+    mockCopySyncFile.mockRejectedValueOnce("File changed since comparison. Compare again before synchronizing.");
+
+    render(<SyncDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    await screen.findByText("Found 1 item(s) to compare");
+    fireEvent.click(screen.getByRole("button", { name: "Synchronize" }));
+
+    expect(await screen.findByText(/File changed since comparison/)).toBeInTheDocument();
+    expect(mockCopySyncFile).toHaveBeenCalledWith(
+      "/right/report.md", "/left/Report.md", "right-revision", "left-revision"
+    );
+    expect(mockCopyFiles).not.toHaveBeenCalled();
+    expect(mockCloseDialog).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    await screen.findByText("Found 1 item(s) to compare");
+    expect(mockCompareDirectories).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not overwrite when the comparison could not capture a file revision", async () => {
+    mockCompareDirectories.mockResolvedValue([
+      {
+        relPath: "report.md",
+        leftPath: "/left/report.md",
+        rightPath: "/right/report.md",
+        leftKind: "file",
+        rightKind: "file",
+        leftRevision: "left-revision",
+        rightRevision: null,
+        status: "LeftNewer",
+        direction: "toRight",
+      },
+    ]);
+
+    render(<SyncDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    await screen.findByText("Found 1 item(s) to compare");
+    fireEvent.click(screen.getByRole("button", { name: "Synchronize" }));
+
+    expect(await screen.findByText(/Could not verify the files/)).toBeInTheDocument();
+    expect(mockCopySyncFile).not.toHaveBeenCalled();
+    expect(mockCopyFiles).not.toHaveBeenCalled();
   });
 
   it("collapses redundant child items when an entire missing directory is synchronized", async () => {

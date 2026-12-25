@@ -233,7 +233,7 @@ fn copy_file_to_destination(
     }
 
     if overwrite {
-        return replace_file(source, destination);
+        return replace_file_after_check(source, destination, || Ok(()));
     }
 
     copy_file_without_overwrite(source, destination)
@@ -257,8 +257,12 @@ fn copy_file_with_metadata(source: &Path, destination: &Path) -> Result<(), Stri
     Ok(())
 }
 
-/// 같은 폴더의 임시 파일에 다 쓴 뒤 rename한다. 도중에 실패해도 기존 대상이 남고, 대상이 링크면 링크 대상을 건드리지 않는다.
-fn replace_file(source: &Path, destination: &Path) -> Result<(), String> {
+/// 같은 폴더의 임시 파일에 다 쓴 뒤, 호출자가 요구한 검사를 통과해야 대상 파일을 교체한다.
+pub(crate) fn replace_file_after_check(
+    source: &Path,
+    destination: &Path,
+    before_replace: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
     static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
     let parent = destination.parent().ok_or_else(|| {
@@ -276,7 +280,8 @@ fn replace_file(source: &Path, destination: &Path) -> Result<(), String> {
         NEXT_ID.fetch_add(1, Ordering::Relaxed)
     ));
 
-    let result = copy_file_without_overwrite(source, &temporary)
+    copy_file_without_overwrite(source, &temporary)?;
+    let result = before_replace()
         .and_then(|()| fs::rename(&temporary, destination).map_err(|e| e.to_string()));
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
@@ -341,5 +346,30 @@ mod tests {
         assert_eq!(existing_contents.unwrap(), b"existing");
         assert_eq!(source_contents.unwrap(), b"source");
         assert!(!copied);
+    }
+
+    #[test]
+    fn file_replacement_cleans_staged_copy_when_final_check_rejects_it() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("mycommander_copy_recheck_{suffix}"));
+        fs::create_dir(&root).unwrap();
+        let source = root.join("source");
+        let destination = root.join("destination");
+        fs::write(&source, b"source").unwrap();
+        fs::write(&destination, b"original").unwrap();
+
+        let result = replace_file_after_check(&source, &destination, || {
+            assert_eq!(fs::read_dir(&root).unwrap().count(), 3);
+            fs::write(&destination, b"edited while staging").unwrap();
+            Err("destination changed".to_string())
+        });
+
+        assert_eq!(result, Err("destination changed".to_string()));
+        assert_eq!(fs::read(destination).unwrap(), b"edited while staging");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+        fs::remove_dir_all(root).unwrap();
     }
 }

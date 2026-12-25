@@ -13,6 +13,8 @@ export const syncCommands = {
       right_path: string | null;
       left_kind: "file" | "directory" | null;
       right_kind: "file" | "directory" | null;
+      left_revision: string | null;
+      right_revision: string | null;
       status: SyncStatus;
     }
 
@@ -47,6 +49,8 @@ export const syncCommands = {
         rightPath: item.right_path,
         leftKind: item.left_kind,
         rightKind: item.right_kind,
+        leftRevision: item.left_revision,
+        rightRevision: item.right_revision,
         status: item.status,
         direction: autoDirection(item.status),
       })),
@@ -55,6 +59,21 @@ export const syncCommands = {
         relPath: entry.rel_path,
       })),
     };
+  },
+
+  /** 비교한 두 파일이 그대로 있을 때만 검토한 대상에 덮어쓴다. */
+  copySyncFile: async (
+    sourcePath: string,
+    targetPath: string,
+    sourceRevision: string,
+    targetRevision: string
+  ): Promise<void> => {
+    await invoke("copy_sync_file", {
+      source_path: sourcePath,
+      target_path: targetPath,
+      source_revision: sourceRevision,
+      target_revision: targetRevision,
+    });
   },
 
   syncWatchedDirectories: async (paths: string[]): Promise<void> => {

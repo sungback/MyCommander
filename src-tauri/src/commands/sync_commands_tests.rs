@@ -17,6 +17,83 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
     dir
 }
 
+#[tokio::test]
+async fn sync_copy_preserves_files_that_changed_after_comparison() {
+    let left = unique_temp_dir("stale-left");
+    let right = unique_temp_dir("stale-right");
+
+    for name in [
+        "unchanged",
+        "source-edited",
+        "target-edited",
+        "target-removed",
+        "target-is-dir",
+    ] {
+        fs::write(left.join(name), b"source").unwrap();
+        fs::write(right.join(name), b"target before comparison").unwrap();
+    }
+
+    let items = compare_directories(
+        left.to_string_lossy().into_owned(),
+        right.to_string_lossy().into_owned(),
+        false,
+    )
+    .await
+    .unwrap()
+    .items;
+    fs::write(left.join("source-edited"), b"source after comparison").unwrap();
+    let edited_target = right.join("target-edited");
+    fs::write(&edited_target, b"target after comparison!").unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(edited_target)
+        .unwrap()
+        .set_modified(UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000))
+        .unwrap();
+    fs::remove_file(right.join("target-removed")).unwrap();
+    let new_dir = right.join("target-is-dir");
+    fs::remove_file(&new_dir).unwrap();
+    fs::create_dir(&new_dir).unwrap();
+    fs::write(new_dir.join("target-is-dir"), b"keep existing child").unwrap();
+
+    assert_eq!(items.len(), 5);
+    for item in items {
+        let result = copy_sync_file(
+            item.left_path.unwrap(),
+            item.right_path.unwrap(),
+            item.left_revision.unwrap(),
+            item.right_revision.unwrap(),
+        )
+        .await;
+        if item.rel_path == "unchanged" {
+            result.unwrap();
+        } else {
+            assert_eq!(
+                result,
+                Err(STALE_SYNC_FILE.to_string()),
+                "{}",
+                item.rel_path
+            );
+        }
+    }
+    assert_eq!(fs::read(right.join("unchanged")).unwrap(), b"source");
+    assert_eq!(
+        fs::read(right.join("source-edited")).unwrap(),
+        b"target before comparison"
+    );
+    assert_eq!(
+        fs::read(right.join("target-edited")).unwrap(),
+        b"target after comparison!"
+    );
+    assert!(!right.join("target-removed").exists());
+    assert_eq!(
+        fs::read(new_dir.join("target-is-dir")).unwrap(),
+        b"keep existing child"
+    );
+    fs::remove_dir_all(left).unwrap();
+    fs::remove_dir_all(right).unwrap();
+}
+
 #[test]
 fn compare_directories_skips_shared_directory_metadata_noise() {
     let left = unique_temp_dir("left");
@@ -103,6 +180,56 @@ fn compare_directories_accepts_snake_case_invoke_args() {
 
     fs::remove_dir_all(left).expect("cleanup left");
     fs::remove_dir_all(right).expect("cleanup right");
+}
+
+#[test]
+fn copy_sync_file_ipc_checks_revisions_before_overwriting() {
+    let root = unique_temp_dir("invoke-sync-copy");
+    let source = root.join("source.txt");
+    let target = root.join("target.txt");
+    fs::write(&source, b"source").unwrap();
+    fs::write(&target, b"before comparison").unwrap();
+    let revision = |path| {
+        let (metadata, link) = sync_metadata(path).unwrap();
+        file_revision(&metadata, link.as_ref()).unwrap()
+    };
+    let previous_target_revision = revision(&target);
+    fs::write(&target, b"changed after comparison").unwrap();
+
+    let app = tauri::test::mock_builder()
+        .invoke_handler(tauri::generate_handler![copy_sync_file])
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .expect("build test app");
+    let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .expect("build test webview");
+    let invoke = |target_revision| {
+        tauri::test::get_ipc_response(
+            &webview,
+            tauri::webview::InvokeRequest {
+                cmd: "copy_sync_file".into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: local_ipc_origin().parse().expect("parse invoke url"),
+                body: tauri::ipc::InvokeBody::from(serde_json::json!({
+                    "source_path": source.to_string_lossy(),
+                    "target_path": target.to_string_lossy(),
+                    "source_revision": revision(&source),
+                    "target_revision": target_revision,
+                })),
+                headers: Default::default(),
+                invoke_key: tauri::test::INVOKE_KEY.to_string(),
+            },
+        )
+    };
+
+    let error = invoke(previous_target_revision).unwrap_err();
+    assert_eq!(error, serde_json::json!(STALE_SYNC_FILE));
+    assert_eq!(fs::read(&target).unwrap(), b"changed after comparison");
+
+    invoke(revision(&target)).expect("copy after confirming the latest revision");
+    assert_eq!(fs::read(&target).unwrap(), b"source");
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

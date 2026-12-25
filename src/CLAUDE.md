@@ -20,6 +20,7 @@
   - **종류 불일치:** 파일·폴더가 엇갈린 항목(`isKindMismatch`)은 화면·일괄 방향 지정·실행에서 모두 제외합니다. 종류가 엇갈린 항목의 하위 항목은 결과에서 뺍니다.
   - **읽지 못한 경로:** 비교에서 읽지 못한 경로(깨진 링크, 권한 없음)는 [sync_commands.rs](../src-tauri/src/commands/sync_commands.rs)가 양쪽 결과에서 빼고 `skipped`로 알립니다. 그 항목을 품은 한쪽 전용 폴더는 통째 복사 대신 읽을 수 있는 하위 항목을 개별로 보여줍니다. 한쪽만 있는 것으로 보여 덮어쓰지 않게 하기 위해서입니다.
   - **대소문자·NFC/NFD:** 대소문자·NFC/NFD만 다른 이름은 파일시스템이 같은 항목으로 보면 한 행으로 짝짓고, 한쪽에만 있는 항목은 덮어쓰기 없이 복사합니다.
+  - **비교 뒤 변경:** 양쪽에 있던 파일은 비교 당시의 양쪽 경로와 메타데이터를 `copy_sync_file`로 보냅니다. Rust에서 임시 복사 전과 대상 교체 직전에 양쪽 파일을 확인하고, 바뀐 항목은 실패로 보고해 다시 비교할 수 있게 합니다.
 - 앱 밖에서 끌어온 파일은 `dragDropEnabled` 때문에 DOM drop이 아니라 [useTauriFileDrop.ts](components/panel/drag/useTauriFileDrop.ts)의 Tauri 이벤트로 받습니다.
 - 전역 단축키는 window **캡처 단계**에서 받으므로 입력창의 `stopPropagation`으로 막히지 않습니다. [PathInput](components/panel/PathInput.tsx)처럼 키를 직접 처리하는 입력은 `data-path-input`으로 [keyboardShortcuts.ts](hooks/keyboardShortcuts.ts)에서 건너뜁니다.
 - 대화상자가 Escape 닫기를 막으려면 `onEscapeKeyDown`에서 `preventDefault`합니다. 전역 처리기([keyboardShortcuts.ts](hooks/keyboardShortcuts.ts))는 처리된 Escape를 건너뜁니다.

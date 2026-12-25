@@ -1,8 +1,10 @@
 use super::fs::metadata::is_hidden_entry;
-use super::fs::shared::{entry_identity, EntryId};
+use super::fs::operations::copy::replace_file_after_check;
+use super::fs::shared::{entry_identity, validate_fs_path, EntryId};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
@@ -51,6 +53,8 @@ pub struct SyncItem {
     right_path: Option<String>,
     left_kind: Option<SyncEntryKind>,
     right_kind: Option<SyncEntryKind>,
+    left_revision: Option<String>,
+    right_revision: Option<String>,
     status: SyncStatus,
 }
 
@@ -59,6 +63,7 @@ struct FileInfo {
     last_modified: Option<u64>,
     size: u64,
     kind: SyncEntryKind,
+    revision: Option<String>,
 }
 
 fn normalize_relative_path(path: &str) -> String {
@@ -84,12 +89,44 @@ fn is_one_sided_directory(item: &SyncItem) -> bool {
     )
 }
 
-fn get_last_modified_millis(path: &str) -> Option<u64> {
-    fs::metadata(path)
-        .ok()
-        .and_then(|meta| meta.modified().ok())
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as u64)
+fn sync_metadata(path: &Path) -> io::Result<(fs::Metadata, Option<fs::Metadata>)> {
+    let entry = fs::symlink_metadata(path)?;
+    if entry.is_symlink() {
+        return Ok((fs::metadata(path)?, Some(entry)));
+    }
+    Ok((entry, None))
+}
+
+fn metadata_revision(metadata: &fs::Metadata) -> Option<String> {
+    let modified = metadata.modified().ok()?;
+    let size = metadata.len();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some(format!(
+            "{size}:{modified:?}:{}:{}:{}:{}",
+            metadata.dev(),
+            metadata.ino(),
+            metadata.ctime(),
+            metadata.ctime_nsec()
+        ))
+    }
+    #[cfg(not(unix))]
+    {
+        Some(format!("{size}:{modified:?}:{:?}", metadata.created().ok()))
+    }
+}
+
+/// 비교의 밀리초 단위 표시와 별도로, 실제 수정 시각 정밀도와 파일 메타데이터를 보존한다.
+fn file_revision(metadata: &fs::Metadata, link: Option<&fs::Metadata>) -> Option<String> {
+    if !metadata.is_file() {
+        return None;
+    }
+    let revision = metadata_revision(metadata)?;
+    match link {
+        Some(link) => Some(format!("{revision}|{}", metadata_revision(link)?)),
+        None => Some(revision),
+    }
 }
 
 fn relative_to(base: &Path, path: &Path) -> String {
@@ -140,7 +177,7 @@ fn scan_directory(
             .unwrap_or_default();
 
         // 깨진 링크 등은 대상 정보를 읽을 수 없다. 전체를 중단하지 않고 그 항목만 뺀다.
-        let metadata = match fs::metadata(&abs_path_str) {
+        let (metadata, link) = match sync_metadata(Path::new(&abs_path_str)) {
             Ok(metadata) => metadata,
             Err(_) => {
                 let hidden = fs::symlink_metadata(&abs_path_str)
@@ -166,8 +203,13 @@ fn scan_directory(
         // Calculate relative path
         let rel_path = relative_to(base_path, path);
 
-        let last_modified = get_last_modified_millis(&abs_path_str);
+        let last_modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map(|duration| duration.as_millis() as u64);
         let size = metadata.len();
+        let revision = file_revision(&metadata, link.as_ref());
         let kind = if entry.file_type().is_dir() {
             SyncEntryKind::Directory
         } else {
@@ -181,6 +223,7 @@ fn scan_directory(
                 last_modified,
                 size,
                 kind,
+                revision,
             },
         );
     }
@@ -291,6 +334,8 @@ pub async fn compare_directories(
                 right_path: Some(right_info.path.clone()),
                 left_kind: Some(left_info.kind),
                 right_kind: Some(right_info.kind),
+                left_revision: left_info.revision.clone(),
+                right_revision: right_info.revision.clone(),
                 status,
             });
         } else {
@@ -301,6 +346,8 @@ pub async fn compare_directories(
                 right_path: None,
                 left_kind: Some(left_info.kind),
                 right_kind: None,
+                left_revision: left_info.revision.clone(),
+                right_revision: None,
                 status: SyncStatus::LeftOnly,
             });
         }
@@ -315,6 +362,8 @@ pub async fn compare_directories(
                 right_path: Some(right_info.path.clone()),
                 left_kind: None,
                 right_kind: Some(right_info.kind),
+                left_revision: None,
+                right_revision: right_info.revision.clone(),
                 status: SyncStatus::RightOnly,
             });
         }
@@ -360,6 +409,54 @@ pub async fn compare_directories(
         items: filtered,
         skipped,
     })
+}
+
+const STALE_SYNC_FILE: &str = "File changed since comparison. Compare again before synchronizing.";
+
+fn matches_file_revision(path: &Path, expected: &str) -> bool {
+    sync_metadata(path)
+        .ok()
+        .and_then(|(metadata, link)| file_revision(&metadata, link.as_ref()))
+        .as_deref()
+        == Some(expected)
+}
+
+/// 비교한 두 파일이 그대로일 때만, 대상을 폴더로 재해석하지 않고 그 경로의 파일을 교체한다.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn copy_sync_file(
+    source_path: String,
+    target_path: String,
+    source_revision: String,
+    target_revision: String,
+) -> Result<(), String> {
+    validate_fs_path(&source_path)?;
+    validate_fs_path(&target_path)?;
+    tokio::task::spawn_blocking(move || {
+        let source = Path::new(&source_path);
+        let target = Path::new(&target_path);
+        let check_revisions = || {
+            if !matches_file_revision(source, &source_revision)
+                || !matches_file_revision(target, &target_revision)
+            {
+                return Err(STALE_SYNC_FILE.to_string());
+            }
+            Ok(())
+        };
+
+        check_revisions()?;
+        if source.canonicalize().map_err(|error| error.to_string())?
+            == target.canonicalize().map_err(|error| error.to_string())?
+        {
+            return Err(format!(
+                "Source and destination are the same: {source_path}"
+            ));
+        }
+
+        // 큰 파일을 임시 위치로 복사하는 동안 바뀐 내용도 덮어쓰지 않도록 교체 직전에 다시 확인한다.
+        replace_file_after_check(source, target, check_revisions)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]

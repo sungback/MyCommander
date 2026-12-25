@@ -87,6 +87,8 @@ Folder sizes are marked by a symbol: no symbol (exact), `≥` (a lower bound tha
 
 In folder synchronization, files with the same modified time but a different size are shown as `Different` and you have to choose the direction yourself. `All →` / `All ←` apply only to difference items whose direction is `skip`. When the same path is a file on one side and a folder on the other (`Type Mismatch`), the item is not synchronized.
 
+If synchronization detects that the source or destination of an overwrite has changed since comparison, it skips that item and continues processing the others. Compare the folders again before synchronizing the skipped items.
+
 Search supports regular expressions and conditions on hidden files, file type, extension, size, and modified date. You can also copy, move, and delete from the search results. Cancel stops a running search and keeps the results found so far.
 
 Set the scope to File contents to search inside text files (code, Markdown, CSV, notebooks, and so on) line by line; each file shows its first matching line. In this scope `*` and `?` are matched literally, not as wildcards. Files over 5 MB, binaries, PDF/Office/HWPX documents, unreadable or protected files, cloud folders (CloudStorage, iCloud), and files not yet downloaded are not searched, and the number skipped is shown. Symbolic links are not followed. Notebooks (`.ipynb`) show line numbers of the saved JSON.

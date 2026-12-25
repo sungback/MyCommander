@@ -68,6 +68,7 @@
     "allow-upsert-dir-size-cache-entries",
     "allow-delete-dir-size-cache-entries",
     "allow-compare-directories",
+    "allow-copy-sync-file",
     "allow-sync-watched-directories",
     "allow-write-files-to-pasteboard",
     "allow-get-git-status",

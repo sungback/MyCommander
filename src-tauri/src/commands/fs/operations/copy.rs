@@ -22,7 +22,9 @@ mod copy_transfer;
 pub(crate) use copy_conflicts::collect_copy_conflicts;
 use copy_naming::make_copy_name;
 use copy_progress::{emit_copy_progress, file_name_for_progress};
-pub(crate) use copy_transfer::{copy_path_preserving_links, copy_path_to_destination};
+pub(crate) use copy_transfer::{
+    copy_path_preserving_links, copy_path_to_destination, replace_file_after_check,
+};
 
 /// 프런트엔드가 직접 부르는 복사 명령. 경로를 검증하고, 취소 없이 실행하며 "fs-progress" 이벤트로 진행률을 보낸다.
 #[tauri::command(rename_all = "snake_case")]

@@ -13,6 +13,8 @@ const item = (overrides: Partial<SyncItem>): SyncItem => {
     rightPath: `${RIGHT}/${relPath}`,
     leftKind: "file",
     rightKind: "file",
+    leftRevision: "left-revision",
+    rightRevision: "right-revision",
     status: "LeftNewer",
     direction: "toRight",
     ...overrides,

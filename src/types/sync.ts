@@ -8,6 +8,8 @@ export interface SyncItem {
   rightPath: string | null;
   leftKind: SyncEntryKind | null;
   rightKind: SyncEntryKind | null;
+  leftRevision: string | null;
+  rightRevision: string | null;
   status: SyncStatus;
   direction: SyncDirection;
 }

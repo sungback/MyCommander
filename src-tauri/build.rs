@@ -58,6 +58,7 @@ fn main() {
         "write_files_to_pasteboard",
         "get_git_status",
         "compare_directories",
+        "copy_sync_file",
         "sync_watched_directories",
     ]);
 
