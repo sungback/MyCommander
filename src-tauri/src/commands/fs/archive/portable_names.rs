@@ -120,10 +120,7 @@ pub(super) fn rewrite_with_portable_names(
 
 #[cfg(test)]
 mod tests {
-    use super::{compose_hangul, rewrite_with_portable_names};
-    use std::fs;
-    use std::io::Read;
-    use std::sync::atomic::AtomicBool;
+    use super::compose_hangul;
 
     // "한글/자료.txt"를 자모로 풀어 쓴 것.
     const NFD_DIR: &str = "\u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF}";
@@ -142,6 +139,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn rewrites_system_zip_output_with_utf8_nfc_names() {
+        use super::rewrite_with_portable_names;
+        use std::fs;
+        use std::io::Read;
+        use std::sync::atomic::AtomicBool;
+
         let tmp =
             std::env::temp_dir().join(format!("mycommander_portable_names_{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
