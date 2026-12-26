@@ -123,7 +123,7 @@ pub(crate) fn run_search(
             batch.push(Candidate::File {
                 name: file_name,
                 path: entry.into_path(),
-                metadata,
+                metadata: metadata.map(Box::new),
             });
             continue;
         }

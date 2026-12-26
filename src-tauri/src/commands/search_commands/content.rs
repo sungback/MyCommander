@@ -25,7 +25,8 @@ pub(super) enum Candidate {
     File {
         name: String,
         path: PathBuf,
-        metadata: Option<std::fs::Metadata>,
+        // Linux에서는 Metadata가 커서 그대로 담으면 열거형 크기 경고가 난다.
+        metadata: Option<Box<std::fs::Metadata>>,
     },
     WalkError,
 }
