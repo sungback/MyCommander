@@ -61,17 +61,17 @@ pub(super) fn is_data_volume_mirror(_path: &Path) -> bool {
 
 /// 스캔 루트가 네트워크 파일시스템이면 true. 내부 마운트는 `VolumeBoundary`가 막으므로 루트만 확인한다.
 #[cfg(target_os = "macos")]
-pub(super) fn is_network_filesystem(path: &Path) -> bool {
+pub(crate) fn is_network_filesystem(path: &Path) -> bool {
     filesystem_type_name(path).is_some_and(|name| is_network_filesystem_type(&name))
 }
 
 #[cfg(target_os = "windows")]
-pub(super) fn is_network_filesystem(path: &Path) -> bool {
+pub(crate) fn is_network_filesystem(path: &Path) -> bool {
     is_windows_unc_path(&path.to_string_lossy())
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub(super) fn is_network_filesystem(_path: &Path) -> bool {
+pub(crate) fn is_network_filesystem(_path: &Path) -> bool {
     false
 }
 

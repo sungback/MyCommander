@@ -10,6 +10,7 @@ mod volume;
 
 pub use shared_scan::DirSizeScanState;
 pub use types::{DirectorySizeEstimate, DirectorySizeProgress, DirectorySizeScanResult};
+pub(crate) use volume::is_network_filesystem;
 
 use compute::{DEFAULT_ESTIMATE_MAX_DEPTH, DEFAULT_ESTIMATE_MAX_ENTRIES};
 use tauri::{AppHandle, Emitter};

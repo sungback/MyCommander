@@ -7,6 +7,8 @@ use tauri::ipc::Channel;
 
 #[path = "search_commands/config.rs"]
 mod config;
+#[path = "search_commands/content.rs"]
+mod content;
 #[path = "search_commands/matchers.rs"]
 mod matchers;
 #[path = "search_commands/runner.rs"]

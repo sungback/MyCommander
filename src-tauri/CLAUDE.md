@@ -10,6 +10,7 @@
 
 - [search_commands.rs](src/commands/search_commands.rs)의 `search_files`는 검색이 끝나기 전에 반환합니다. 종료는 `Finished` 이벤트로만 알 수 있고, 취소용 `CancelGuard`는 검색 스레드가 끝까지 갖고 있어야 합니다. 취소 등록은 체크섬·중복 파일 찾기와 공유합니다.
 - 내용 검색(`scope: "content"`)은 [preview.rs](src/commands/fs/metadata/preview.rs)의 `read_searchable_text`로만 읽어 미리보기와 같은 5MB 상한과 민감 경로 차단을 지킵니다. 일반 파일만 열고(링크·파이프 제외), 클라우드 폴더와 내려받지 않은 파일은 읽지 않습니다. 건너뛴 항목은 개수로 알립니다.
+- 내용 검색의 파일 읽기는 [content.rs](src/commands/search_commands/content.rs)가 묶음 단위로 병렬 처리하고 순회 순서대로 반영합니다(네트워크 드라이브는 하나씩). 속도 측정은 `search_commands_tests.rs`의 `bench_content_search`(`#[ignore]`)를 씁니다.
 
 ## 중복 파일 찾기
 

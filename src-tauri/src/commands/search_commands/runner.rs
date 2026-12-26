@@ -1,15 +1,17 @@
 //! 검색 실행 루프. 디렉터리를 순회하며 조건에 맞는 항목을 Channel로 나눠 보낸다.
 
 use super::config::SearchConfig;
+use super::content::{Candidate, ContentBatch};
 use super::matchers::{
     matches_entry_kind, matches_extensions, matches_modified_range, matches_query, matches_size,
 };
 use super::{SearchEvent, SearchResult, SearchSkipped};
 use crate::commands::fs::duplicates::is_provider_dir;
-use crate::commands::fs::metadata::{is_hidden_entry, read_searchable_text, SearchTextSkip};
+use crate::commands::fs::metadata::is_hidden_entry;
 use glob::Pattern;
 use regex::Regex;
 use std::cell::Cell;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
@@ -36,18 +38,38 @@ pub(crate) fn run_search(
     let is_content_search = config.is_content_search();
     let mut skipped = SearchSkipped::default();
     let skipped_cloud_dirs = Cell::new(0);
+    let mut content = is_content_search.then(|| ContentBatch::new(Path::new(&start_path)));
     let walker = WalkDir::new(&start_path)
         .into_iter()
         .filter_entry(|entry| should_descend(&config, entry, &skipped_cloud_dirs));
+
+    let mut limit_reached = false;
 
     for entry in walker {
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
             break;
         }
 
+        // 모아 둔 파일을 읽을 때가 됐으면 다음 항목보다 먼저 읽는다.
+        if let Some(batch) = content.as_mut().filter(|batch| batch.is_ready()) {
+            limit_reached = batch.flush(
+                re.as_ref(),
+                cancel,
+                config.max_results,
+                &mut results_batch,
+                &mut total_matches,
+                &mut skipped,
+            );
+            if limit_reached {
+                break;
+            }
+        }
+
         // 권한 오류 등으로 읽을 수 없는 항목은 건너뛰고 검색을 계속한다.
         let Ok(entry) = entry else {
-            skipped.unreadable += usize::from(is_content_search);
+            if let Some(batch) = content.as_mut() {
+                batch.push(Candidate::WalkError);
+            }
             continue;
         };
         let path = entry.path();
@@ -97,38 +119,12 @@ pub(crate) fn run_search(
             continue;
         }
 
-        if is_content_search {
-            let text = match metadata.as_ref() {
-                Some(metadata) => read_searchable_text(path, metadata),
-                None => Err(SearchTextSkip::Unreadable),
-            };
-            let found = match text {
-                Ok(text) => re.as_ref().and_then(|regex| find_first_line(&text, regex)),
-                Err(reason) => {
-                    match reason {
-                        SearchTextSkip::Binary => skipped.binary += 1,
-                        SearchTextSkip::TooLarge => skipped.too_large += 1,
-                        SearchTextSkip::Unreadable => skipped.unreadable += 1,
-                        SearchTextSkip::Cloud => skipped.cloud += 1,
-                    }
-                    None
-                }
-            };
-            let Some((line_number, line_text)) = found else {
-                continue;
-            };
-            results_batch.push(SearchResult {
+        if let Some(batch) = content.as_mut() {
+            batch.push(Candidate::File {
                 name: file_name,
-                path: path.to_string_lossy().into_owned(),
-                size,
-                is_dir,
-                line_number: Some(line_number),
-                line_text: Some(line_text),
+                path: entry.into_path(),
+                metadata,
             });
-            total_matches += 1;
-            if total_matches >= config.max_results {
-                break;
-            }
             continue;
         }
 
@@ -174,6 +170,18 @@ pub(crate) fn run_search(
         }
     }
 
+    // 순회가 끝난 뒤 남은 파일을 읽는다.
+    if let Some(batch) = content.as_mut().filter(|_| !limit_reached) {
+        batch.flush(
+            re.as_ref(),
+            cancel,
+            config.max_results,
+            &mut results_batch,
+            &mut total_matches,
+            &mut skipped,
+        );
+    }
+
     if !results_batch.is_empty() {
         let _ = on_event.send(SearchEvent::ResultBatch(results_batch));
     }
@@ -216,7 +224,7 @@ fn should_descend(
 }
 
 // 처음 일치한 줄의 번호(1부터)와 표시용으로 줄인 내용을 돌려준다.
-fn find_first_line(text: &str, regex: &Regex) -> Option<(usize, String)> {
+pub(super) fn find_first_line(text: &str, regex: &Regex) -> Option<(usize, String)> {
     text.lines().enumerate().find_map(|(index, line)| {
         regex
             .find(line)

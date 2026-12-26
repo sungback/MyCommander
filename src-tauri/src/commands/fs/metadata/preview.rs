@@ -136,7 +136,8 @@ pub(crate) fn read_searchable_text(
 
     let path = validate_preview_read_path(path).map_err(|_| SearchTextSkip::Unreadable)?;
     let mut file = fs::File::open(path).map_err(|_| SearchTextSkip::Unreadable)?;
-    let mut buffer = Vec::new();
+    // 크기를 미리 잡아 read 호출이 여러 번으로 쪼개지지 않게 한다.
+    let mut buffer = Vec::with_capacity(metadata.len() as usize + 1);
     file.by_ref()
         .take(BINARY_SAMPLE_BYTES)
         .read_to_end(&mut buffer)

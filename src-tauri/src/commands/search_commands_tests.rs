@@ -195,6 +195,17 @@ mod content_search {
         input: SearchConfigInput,
         cancel: Option<&AtomicBool>,
     ) -> (Vec<Value>, Value) {
+        let (mut results, finished) = run_in_walk_order(root, input, cancel);
+        results.sort_by_key(|result| result["name"].as_str().unwrap().to_string());
+        (results, finished)
+    }
+
+    // 화면에 보낸 순서 그대로 돌려준다.
+    fn run_in_walk_order(
+        root: &Path,
+        input: SearchConfigInput,
+        cancel: Option<&AtomicBool>,
+    ) -> (Vec<Value>, Value) {
         let events = Arc::new(Mutex::new(Vec::<Value>::new()));
         let sink = events.clone();
         let channel: Channel<SearchEvent> = Channel::new(move |body| {
@@ -218,12 +229,11 @@ mod content_search {
         );
 
         let events = events.lock().unwrap();
-        let mut results: Vec<Value> = events
+        let results: Vec<Value> = events
             .iter()
             .filter(|event| event["type"] == "ResultBatch")
             .flat_map(|event| event["payload"].as_array().unwrap().clone())
             .collect();
-        results.sort_by_key(|result| result["name"].as_str().unwrap().to_string());
         let finished = events.last().unwrap();
         assert_eq!(finished["type"], "Finished");
         (results, finished["payload"].clone())
@@ -393,6 +403,59 @@ mod content_search {
             let (results, _) = run(&dir, input(scope, "needle"), None);
             assert_eq!(names(&results), ["needle.txt"]);
         }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // 내용 검색 속도 측정. 평소에는 건너뛰고, 아래처럼 직접 실행한다(읽기만 한다).
+    // SEARCH_BENCH_DIR=<폴더> [SEARCH_BENCH_QUERY=<검색어>] [SEARCH_BENCH_OUT=<결과 파일>] \
+    //   cargo test --release --manifest-path src-tauri/Cargo.toml bench_content_search -- --ignored --nocapture
+    #[test]
+    #[ignore = "SEARCH_BENCH_DIR가 필요한 측정용"]
+    fn bench_content_search() {
+        let root = PathBuf::from(std::env::var("SEARCH_BENCH_DIR").expect("SEARCH_BENCH_DIR"));
+        let query = std::env::var("SEARCH_BENCH_QUERY")
+            .unwrap_or_else(|_| "no-such-text-7f3a9c".to_string());
+        for round in 1..=3 {
+            let mut options = input("content", &query);
+            // 상한에 걸려 일찍 끝나면 실행마다 읽는 양이 달라진다.
+            options.max_results = Some(usize::MAX);
+            let started = std::time::Instant::now();
+            let (results, finished) = run(&root, options, None);
+            println!(
+                "round {round}: {:.2}s, matches {}, skipped {}",
+                started.elapsed().as_secs_f64(),
+                results.len(),
+                finished["skipped"]
+            );
+            if let Ok(out) = std::env::var("SEARCH_BENCH_OUT") {
+                let mut lines: Vec<String> = results.iter().map(Value::to_string).collect();
+                lines.sort();
+                lines.push(finished.to_string());
+                std::fs::write(out, lines.join("\n")).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn parallel_reads_keep_walk_order_and_result_limit() {
+        let dir = temp_dir();
+        // 여러 묶음에 걸치도록 만들고, 앞 파일일수록 크게 해 늦게 끝나게 한다.
+        for index in 0..200 {
+            let mut content = b"needle\n".to_vec();
+            content.resize((200 - index) * 1024, b'a');
+            write_file(&dir, &format!("needle-{index:03}.txt"), &content);
+        }
+
+        let (walk_order, _) = run_in_walk_order(&dir, input("name", "needle"), None);
+        let (all, finished) = run_in_walk_order(&dir, input("content", "needle"), None);
+        assert_eq!(names(&all), names(&walk_order));
+        assert_eq!(finished["total_matches"], 200);
+
+        let mut limited = input("content", "needle");
+        limited.max_results = Some(70);
+        let (first, finished) = run_in_walk_order(&dir, limited, None);
+        assert_eq!(names(&first), names(&walk_order)[..70]);
+        assert_eq!(finished["total_matches"], 70);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
