@@ -100,7 +100,7 @@ export const SearchPreviewDialogs: React.FC = () => {
             <Resizable
               size={dialogSize}
               minWidth={560}
-              minHeight={420}
+              minHeight={480}
               maxWidth={Math.round(window.innerWidth * 0.95)}
               maxHeight={Math.round(window.innerHeight * 0.92)}
               enable={{

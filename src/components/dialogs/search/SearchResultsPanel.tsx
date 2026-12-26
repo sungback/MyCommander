@@ -102,7 +102,7 @@ export const SearchResultsPanel = ({
       </div>
     </div>
 
-    <div className="flex-1 overflow-y-auto bg-bg-primary border border-border-color rounded text-sm custom-scrollbar p-1">
+    <div className="min-h-28 flex-1 overflow-y-auto bg-bg-primary border border-border-color rounded text-sm custom-scrollbar p-1">
       {searchError ? (
         <p className="p-2 text-red-400 text-center text-xs">{searchError}</p>
       ) : null}

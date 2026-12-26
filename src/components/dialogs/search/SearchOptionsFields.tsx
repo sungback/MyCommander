@@ -25,7 +25,8 @@ export const SearchOptionsFields = ({
   searchOptions,
   onChange,
 }: SearchOptionsFieldsProps) => (
-  <div className="mb-3 rounded border border-border-color bg-bg-secondary/30 p-3 text-xs">
+  // 창이 낮으면 옵션 영역이 줄어들며 스크롤해, 아래 결과 목록이 가려지지 않게 한다.
+  <div className="mb-3 overflow-y-auto rounded border border-border-color bg-bg-secondary/30 p-3 text-xs custom-scrollbar">
     <div className="grid grid-cols-2 gap-3">
       <label className="flex items-center gap-2">
         <input
