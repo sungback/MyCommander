@@ -7,6 +7,7 @@ import {
   parseDateStartMs,
   parseExtensionsInput,
   parseOptionalNumberInput,
+  skipsDependencyDirs,
 } from "./searchOptions";
 
 /** 옵션 키에 맞는 값 타입만 받도록 key와 value를 연결한 변경 콜백. */
@@ -55,9 +56,7 @@ export const SearchOptionsFields = ({
       <label className="col-span-2 flex items-center gap-2">
         <input
           type="checkbox"
-          // 내용 검색에만 적용된다.
-          checked={searchOptions.scope === "content" && searchOptions.excludeDependencyDirs}
-          disabled={searchOptions.scope !== "content"}
+          checked={skipsDependencyDirs(searchOptions)}
           onChange={(event) => onChange("excludeDependencyDirs", event.target.checked)}
         />
         <span>Skip node_modules and target folders</span>

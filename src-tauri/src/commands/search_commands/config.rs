@@ -19,7 +19,7 @@ pub(crate) struct SearchConfig {
     pub(crate) modified_after_ms: Option<u64>,
     pub(crate) modified_before_ms: Option<u64>,
     pub(crate) max_results: usize,
-    // 내용 검색에서 node_modules와 빌드용 target 폴더를 건너뛴다.
+    // node_modules와 빌드용 target 폴더를 건너뛴다.
     pub(crate) exclude_dependency_dirs: bool,
 }
 

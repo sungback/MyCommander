@@ -142,16 +142,21 @@ describe('SearchPreviewDialogs', () => {
     ).toBeInTheDocument();
     expect(mockSearchFiles.mock.calls[0][1]).toMatchObject({
       scope: "content",
-      excludeDependencyDirs: true,
+      excludeDependencyDirs: null,
     });
 
     fireEvent.click(skipDependencies);
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => expect(mockSearchFiles).toHaveBeenCalledTimes(2));
     expect(mockSearchFiles.mock.calls[1][1]).toMatchObject({ excludeDependencyDirs: false });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Search" })).toBeEnabled());
 
+    // 직접 고른 값은 범위를 바꿔도 유지한다.
     fireEvent.change(screen.getByLabelText("Scope"), { target: { value: "name" } });
-    expect(skipDependencies).toBeDisabled();
+    expect(skipDependencies).toBeEnabled();
+    expect(skipDependencies).not.toBeChecked();
+    fireEvent.click(skipDependencies);
+    expect(skipDependencies).toBeChecked();
   });
 
   it("keeps found results after cancelling and stops the backend search", async () => {

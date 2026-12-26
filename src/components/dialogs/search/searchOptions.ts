@@ -17,8 +17,15 @@ export const createDefaultSearchOptions = (): SearchOptions => ({
   modifiedAfterMs: null,
   modifiedBeforeMs: null,
   maxResults: DEFAULT_SEARCH_MAX_RESULTS,
-  excludeDependencyDirs: true,
+  excludeDependencyDirs: null,
 });
+
+/** 사용자가 고르지 않았으면 파일을 읽어 오래 걸리는 내용 검색에서만 건너뛴다. */
+export const skipsDependencyDirs = ({
+  scope,
+  excludeDependencyDirs,
+}: Pick<SearchOptions, "scope" | "excludeDependencyDirs">) =>
+  excludeDependencyDirs ?? scope === "content";
 
 export const parseExtensionsInput = (value: string) =>
   value

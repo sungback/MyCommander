@@ -201,7 +201,7 @@ pub(crate) fn run_search(
 }
 
 // 하위 항목까지 통째로 제외할 폴더를 거른다. 시작 폴더는 사용자가 직접 고른 것이라 제외하지 않는다.
-// 숨김 폴더는 모든 검색에서, 클라우드·의존성 폴더는 파일을 읽는 내용 검색에서만 제외한다.
+// 숨김·의존성 폴더는 옵션에 따라 모든 검색에서, 클라우드 폴더는 파일을 읽는 내용 검색에서만 제외한다.
 fn should_descend(
     config: &SearchConfig,
     entry: &DirEntry,
@@ -228,7 +228,7 @@ fn should_descend(
         return false;
     }
 
-    if config.is_content_search() && config.exclude_dependency_dirs && is_dependency_dir(entry) {
+    if config.exclude_dependency_dirs && is_dependency_dir(entry) {
         skipped_dependency_dirs.set(skipped_dependency_dirs.get() + 1);
         return false;
     }

@@ -492,7 +492,7 @@ mod content_search {
     }
 
     #[test]
-    fn dependency_folder_chosen_as_start_and_name_searches_are_not_skipped() {
+    fn dependency_folders_are_skipped_in_every_scope_but_not_as_the_start_folder() {
         let dir = temp_dir();
         write_file(&dir, "node_modules/pkg/needle.js", b"needle");
 
@@ -501,8 +501,12 @@ mod content_search {
 
         for scope in ["name", "path"] {
             let (results, finished) = run(&dir, excluding(scope), None);
-            assert_eq!(names(&results), ["needle.js"]);
-            assert_eq!(finished["skipped"]["dependency_dirs"], 0);
+            assert!(results.is_empty());
+            assert_eq!(finished["skipped"]["dependency_dirs"], 1);
+            assert_eq!(
+                names(&run(&dir, input(scope, "needle"), None).0),
+                ["needle.js"]
+            );
         }
         std::fs::remove_dir_all(dir).unwrap();
     }

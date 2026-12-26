@@ -41,7 +41,7 @@ describe('searchCommands', () => {
         use_regex: false,
         case_sensitive: true,
         include_hidden: true,
-        exclude_dependency_dirs: true,
+        exclude_dependency_dirs: false,
         scope: 'name',
         entry_kind: 'all',
         extensions: [],

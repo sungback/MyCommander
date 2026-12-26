@@ -3,6 +3,7 @@ import {
   DEFAULT_SEARCH_MAX_RESULTS,
   SearchOptions,
 } from "../../types/search";
+import { skipsDependencyDirs } from "../../components/dialogs/search/searchOptions";
 
 export interface SearchResult {
   name: string;
@@ -59,7 +60,7 @@ export const searchCommands = {
             modifiedAfterMs: null,
             modifiedBeforeMs: null,
             maxResults: DEFAULT_SEARCH_MAX_RESULTS,
-            excludeDependencyDirs: true,
+            excludeDependencyDirs: null,
           }
         : queryOrOptions;
     const onEvent =
@@ -83,7 +84,7 @@ export const searchCommands = {
       modified_after_ms: options.modifiedAfterMs,
       modified_before_ms: options.modifiedBeforeMs,
       max_results: options.maxResults,
-      exclude_dependency_dirs: options.excludeDependencyDirs,
+      exclude_dependency_dirs: skipsDependencyDirs(options),
       job_id: jobId,
       on_event: channel,
     });
