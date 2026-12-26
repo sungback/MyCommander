@@ -51,6 +51,16 @@ export const SearchOptionsFields = ({
         />
         <span>Include hidden files</span>
       </label>
+      <label className="col-span-2 flex items-center gap-2">
+        <input
+          type="checkbox"
+          // 내용 검색에만 적용된다.
+          checked={searchOptions.scope === "content" && searchOptions.excludeDependencyDirs}
+          disabled={searchOptions.scope !== "content"}
+          onChange={(event) => onChange("excludeDependencyDirs", event.target.checked)}
+        />
+        <span>Skip node_modules and target folders</span>
+      </label>
       <label className="flex flex-col gap-1">
         <span>Entry kind</span>
         <select

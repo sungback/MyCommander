@@ -17,6 +17,7 @@ export const createDefaultSearchOptions = (): SearchOptions => ({
   modifiedAfterMs: null,
   modifiedBeforeMs: null,
   maxResults: DEFAULT_SEARCH_MAX_RESULTS,
+  excludeDependencyDirs: true,
 });
 
 export const parseExtensionsInput = (value: string) =>
@@ -76,6 +77,7 @@ export const formatSearchSkipped = (skipped: SearchSkipped) => {
     [skipped.binary, "not plain text"],
     [skipped.unreadable, "unreadable or protected"],
     [skipped.cloud, "in the cloud"],
+    [skipped.dependency_dirs, "node_modules/target folder(s)"],
   ] as const;
   const parts = reasons
     .filter(([count]) => count > 0)

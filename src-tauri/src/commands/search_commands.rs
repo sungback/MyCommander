@@ -43,6 +43,8 @@ pub struct SearchSkipped {
     unreadable: usize,
     // 클라우드 폴더와 아직 내려받지 않은 클라우드 파일
     cloud: usize,
+    // 옵션으로 제외한 node_modules·target 폴더
+    dependency_dirs: usize,
 }
 
 #[derive(Serialize, Clone)]
@@ -77,6 +79,7 @@ pub async fn search_files(
     modified_after_ms: Option<u64>,
     modified_before_ms: Option<u64>,
     max_results: Option<usize>,
+    exclude_dependency_dirs: Option<bool>,
     job_id: Option<String>,
     on_event: Channel<SearchEvent>,
 ) -> Result<(), String> {
@@ -94,6 +97,7 @@ pub async fn search_files(
         modified_after_ms,
         modified_before_ms,
         max_results,
+        exclude_dependency_dirs,
     });
     let re = build_search_regex(&raw_query, &config);
     // 컴파일에 실패한 정규식을 "결과 없음"으로 보이게 하지 않는다.

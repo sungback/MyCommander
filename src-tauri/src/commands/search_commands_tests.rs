@@ -135,6 +135,7 @@ async fn invalid_regex_is_an_error_not_an_empty_result() {
         None,
         None,
         None,
+        None,
         tauri::ipc::Channel::new(|_| Ok(())),
     )
     .await;
@@ -186,6 +187,7 @@ mod content_search {
             modified_after_ms: None,
             modified_before_ms: None,
             max_results: None,
+            exclude_dependency_dirs: None,
         }
     }
 
@@ -407,7 +409,7 @@ mod content_search {
     }
 
     // 내용 검색 속도 측정. 평소에는 건너뛰고, 아래처럼 직접 실행한다(읽기만 한다).
-    // SEARCH_BENCH_DIR=<폴더> [SEARCH_BENCH_QUERY=<검색어>] [SEARCH_BENCH_OUT=<결과 파일>] \
+    // SEARCH_BENCH_DIR=<폴더> [SEARCH_BENCH_QUERY=<검색어>] [SEARCH_BENCH_OUT=<결과 파일>] [SEARCH_BENCH_EXCLUDE=1] \
     //   cargo test --release --manifest-path src-tauri/Cargo.toml bench_content_search -- --ignored --nocapture
     #[test]
     #[ignore = "SEARCH_BENCH_DIR가 필요한 측정용"]
@@ -419,6 +421,8 @@ mod content_search {
             let mut options = input("content", &query);
             // 상한에 걸려 일찍 끝나면 실행마다 읽는 양이 달라진다.
             options.max_results = Some(usize::MAX);
+            options.exclude_dependency_dirs =
+                Some(std::env::var_os("SEARCH_BENCH_EXCLUDE").is_some());
             let started = std::time::Instant::now();
             let (results, finished) = run(&root, options, None);
             println!(
@@ -456,6 +460,50 @@ mod content_search {
         let (first, finished) = run_in_walk_order(&dir, limited, None);
         assert_eq!(names(&first), names(&walk_order)[..70]);
         assert_eq!(finished["total_matches"], 70);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn excluding(scope: &str) -> SearchConfigInput {
+        let mut options = input(scope, "needle");
+        options.exclude_dependency_dirs = Some(true);
+        options
+    }
+
+    #[test]
+    fn content_search_can_skip_dependency_and_build_folders() {
+        let dir = temp_dir();
+        write_file(&dir, "node_modules/pkg/needle-dep.js", b"needle");
+        write_file(&dir, "rust/Cargo.toml", b"");
+        write_file(&dir, "rust/target/needle-rust.txt", b"needle");
+        write_file(&dir, "java/pom.xml", b"");
+        write_file(&dir, "java/target/needle-java.txt", b"needle");
+        // 표시 파일이 없는 target은 사용자가 만든 폴더일 수 있다.
+        write_file(&dir, "docs/target/needle-own.txt", b"needle");
+        write_file(&dir, "src/node_modules.txt", b"needle");
+
+        let (results, finished) = run(&dir, excluding("content"), None);
+        assert_eq!(names(&results), ["needle-own.txt", "node_modules.txt"]);
+        assert_eq!(finished["skipped"]["dependency_dirs"], 3);
+
+        let (results, finished) = run(&dir, input("content", "needle"), None);
+        assert_eq!(results.len(), 5);
+        assert_eq!(finished["skipped"]["dependency_dirs"], 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn dependency_folder_chosen_as_start_and_name_searches_are_not_skipped() {
+        let dir = temp_dir();
+        write_file(&dir, "node_modules/pkg/needle.js", b"needle");
+
+        let (results, _) = run(&dir.join("node_modules"), excluding("content"), None);
+        assert_eq!(names(&results), ["needle.js"]);
+
+        for scope in ["name", "path"] {
+            let (results, finished) = run(&dir, excluding(scope), None);
+            assert_eq!(names(&results), ["needle.js"]);
+            assert_eq!(finished["skipped"]["dependency_dirs"], 0);
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 

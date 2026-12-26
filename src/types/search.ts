@@ -16,4 +16,6 @@ export interface SearchOptions {
   modifiedAfterMs: number | null;
   modifiedBeforeMs: number | null;
   maxResults: number;
+  // 내용 검색에서 node_modules와 빌드용 target 폴더를 건너뛴다.
+  excludeDependencyDirs: boolean;
 }

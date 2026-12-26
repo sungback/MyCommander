@@ -118,7 +118,7 @@ describe('SearchPreviewDialogs', () => {
           type: "Finished",
           payload: {
             total_matches: 1,
-            skipped: { binary: 2, too_large: 1, unreadable: 0, cloud: 0 },
+            skipped: { binary: 2, too_large: 1, unreadable: 0, cloud: 0, dependency_dirs: 3 },
           },
         });
       }
@@ -131,11 +131,27 @@ describe('SearchPreviewDialogs', () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
     expect(screen.getByLabelText("Entry kind")).toBeDisabled();
+    const skipDependencies = screen.getByLabelText("Skip node_modules and target folders");
+    expect(skipDependencies).toBeChecked();
+    expect(skipDependencies).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
 
     expect(await screen.findByText("3: import seaborn")).toBeInTheDocument();
-    expect(screen.getByText("Not searched: 1 over 5 MB, 2 not plain text")).toBeInTheDocument();
-    expect(mockSearchFiles.mock.calls[0][1]).toMatchObject({ scope: "content" });
+    expect(
+      screen.getByText("Not searched: 1 over 5 MB, 2 not plain text, 3 node_modules/target folder(s)"),
+    ).toBeInTheDocument();
+    expect(mockSearchFiles.mock.calls[0][1]).toMatchObject({
+      scope: "content",
+      excludeDependencyDirs: true,
+    });
+
+    fireEvent.click(skipDependencies);
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(mockSearchFiles).toHaveBeenCalledTimes(2));
+    expect(mockSearchFiles.mock.calls[1][1]).toMatchObject({ excludeDependencyDirs: false });
+
+    fireEvent.change(screen.getByLabelText("Scope"), { target: { value: "name" } });
+    expect(skipDependencies).toBeDisabled();
   });
 
   it("keeps found results after cancelling and stops the backend search", async () => {

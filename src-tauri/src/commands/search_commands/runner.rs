@@ -38,10 +38,16 @@ pub(crate) fn run_search(
     let is_content_search = config.is_content_search();
     let mut skipped = SearchSkipped::default();
     let skipped_cloud_dirs = Cell::new(0);
+    let skipped_dependency_dirs = Cell::new(0);
     let mut content = is_content_search.then(|| ContentBatch::new(Path::new(&start_path)));
-    let walker = WalkDir::new(&start_path)
-        .into_iter()
-        .filter_entry(|entry| should_descend(&config, entry, &skipped_cloud_dirs));
+    let walker = WalkDir::new(&start_path).into_iter().filter_entry(|entry| {
+        should_descend(
+            &config,
+            entry,
+            &skipped_cloud_dirs,
+            &skipped_dependency_dirs,
+        )
+    });
 
     let mut limit_reached = false;
 
@@ -187,6 +193,7 @@ pub(crate) fn run_search(
     }
 
     skipped.cloud += skipped_cloud_dirs.get();
+    skipped.dependency_dirs = skipped_dependency_dirs.get();
     let _ = on_event.send(SearchEvent::Finished {
         total_matches,
         skipped,
@@ -194,11 +201,12 @@ pub(crate) fn run_search(
 }
 
 // 하위 항목까지 통째로 제외할 폴더를 거른다. 시작 폴더는 사용자가 직접 고른 것이라 제외하지 않는다.
-// 숨김 폴더는 모든 검색에서, 클라우드 폴더는 파일을 읽는 내용 검색에서만 제외한다.
+// 숨김 폴더는 모든 검색에서, 클라우드·의존성 폴더는 파일을 읽는 내용 검색에서만 제외한다.
 fn should_descend(
     config: &SearchConfig,
     entry: &DirEntry,
     skipped_cloud_dirs: &Cell<usize>,
+    skipped_dependency_dirs: &Cell<usize>,
 ) -> bool {
     if entry.depth() == 0 || !entry.file_type().is_dir() {
         return true;
@@ -220,7 +228,26 @@ fn should_descend(
         return false;
     }
 
+    if config.is_content_search() && config.exclude_dependency_dirs && is_dependency_dir(entry) {
+        skipped_dependency_dirs.set(skipped_dependency_dirs.get() + 1);
+        return false;
+    }
+
     true
+}
+
+// "target"은 흔한 이름이라 옆에 Cargo나 Maven 설정 파일이 있을 때만 빌드 폴더로 본다.
+fn is_dependency_dir(entry: &DirEntry) -> bool {
+    let name = entry.file_name();
+    if name == "node_modules" {
+        return true;
+    }
+    name == "target"
+        && entry.path().parent().is_some_and(|parent| {
+            ["Cargo.toml", "pom.xml"]
+                .iter()
+                .any(|marker| parent.join(marker).is_file())
+        })
 }
 
 // 처음 일치한 줄의 번호(1부터)와 표시용으로 줄인 내용을 돌려준다.

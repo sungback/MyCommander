@@ -22,6 +22,8 @@ export interface SearchSkipped {
   unreadable: number;
   // 클라우드 폴더와 아직 내려받지 않은 클라우드 파일
   cloud: number;
+  // 옵션으로 제외한 node_modules·target 폴더
+  dependency_dirs: number;
 }
 
 export type SearchEvent =
@@ -57,6 +59,7 @@ export const searchCommands = {
             modifiedAfterMs: null,
             modifiedBeforeMs: null,
             maxResults: DEFAULT_SEARCH_MAX_RESULTS,
+            excludeDependencyDirs: true,
           }
         : queryOrOptions;
     const onEvent =
@@ -80,6 +83,7 @@ export const searchCommands = {
       modified_after_ms: options.modifiedAfterMs,
       modified_before_ms: options.modifiedBeforeMs,
       max_results: options.maxResults,
+      exclude_dependency_dirs: options.excludeDependencyDirs,
       job_id: jobId,
       on_event: channel,
     });

@@ -54,6 +54,7 @@ describe('useFileSystem', () => {
         use_regex: false,
         case_sensitive: true,
         include_hidden: true,
+        exclude_dependency_dirs: true,
         scope: 'name',
         entry_kind: 'all',
         extensions: [],
@@ -97,6 +98,7 @@ describe('useFileSystem', () => {
         use_regex: true,
         case_sensitive: true,
         include_hidden: true,
+        exclude_dependency_dirs: true,
         scope: 'name',
         entry_kind: 'all',
         extensions: [],
@@ -125,6 +127,7 @@ describe('useFileSystem', () => {
         modifiedAfterMs: 1000,
         modifiedBeforeMs: 2000,
         maxResults: 250,
+        excludeDependencyDirs: true,
       };
 
       await useFileSystem().searchFiles('/home/user', options, onEvent);
@@ -143,6 +146,7 @@ describe('useFileSystem', () => {
         modified_after_ms: 1000,
         modified_before_ms: 2000,
         max_results: 250,
+        exclude_dependency_dirs: true,
         on_event: expect.objectContaining({ onmessage: onEvent }),
       });
     });

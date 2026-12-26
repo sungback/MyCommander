@@ -41,6 +41,7 @@ describe('searchCommands', () => {
         use_regex: false,
         case_sensitive: true,
         include_hidden: true,
+        exclude_dependency_dirs: true,
         scope: 'name',
         entry_kind: 'all',
         extensions: [],
@@ -83,6 +84,7 @@ describe('searchCommands', () => {
         modifiedAfterMs: 1000,
         modifiedBeforeMs: 2000,
         maxResults: 50,
+        excludeDependencyDirs: false,
       };
       const handler = vi.fn();
       await searchCommands.searchFiles('/start', opts, handler);
@@ -105,6 +107,7 @@ describe('searchCommands', () => {
         modified_after_ms: 1000,
         modified_before_ms: 2000,
         max_results: 50,
+        exclude_dependency_dirs: false,
         on_event: channel,
       });
     });

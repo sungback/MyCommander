@@ -19,6 +19,8 @@ pub(crate) struct SearchConfig {
     pub(crate) modified_after_ms: Option<u64>,
     pub(crate) modified_before_ms: Option<u64>,
     pub(crate) max_results: usize,
+    // 내용 검색에서 node_modules와 빌드용 target 폴더를 건너뛴다.
+    pub(crate) exclude_dependency_dirs: bool,
 }
 
 impl SearchConfig {
@@ -51,6 +53,7 @@ impl SearchConfig {
             modified_after_ms: input.modified_after_ms,
             modified_before_ms: input.modified_before_ms,
             max_results: input.max_results.unwrap_or(DEFAULT_SEARCH_MAX_RESULTS),
+            exclude_dependency_dirs: input.exclude_dependency_dirs.unwrap_or(false),
         }
     }
 }
@@ -68,6 +71,7 @@ pub(crate) struct SearchConfigInput {
     pub(crate) modified_after_ms: Option<u64>,
     pub(crate) modified_before_ms: Option<u64>,
     pub(crate) max_results: Option<usize>,
+    pub(crate) exclude_dependency_dirs: Option<bool>,
 }
 
 // 앞의 "."과 대소문자 차이를 없애 matches_extensions의 소문자 비교와 맞춘다.

@@ -92,7 +92,7 @@ If synchronization detects that the source or destination of an overwrite has ch
 
 Search supports regular expressions and conditions on hidden files, file type, extension, size, and modified date. You can also copy, move, and delete from the search results. Cancel stops a running search and keeps the results found so far.
 
-Set the scope to File contents to search inside text files (code, Markdown, CSV, notebooks, and so on) line by line; each file shows its first matching line. In this scope `*` and `?` are matched literally, not as wildcards. Files over 5 MB, binaries, PDF/Office/HWPX documents, unreadable or protected files, cloud folders (CloudStorage, iCloud), and files not yet downloaded are not searched, and the number skipped is shown. Symbolic links are not followed. Notebooks (`.ipynb`) show line numbers of the saved JSON.
+Set the scope to File contents to search inside text files (code, Markdown, CSV, notebooks, and so on) line by line; each file shows its first matching line. In this scope `*` and `?` are matched literally, not as wildcards. Files over 5 MB, binaries, PDF/Office/HWPX documents, unreadable or protected files, cloud folders (CloudStorage, iCloud), and files not yet downloaded are not searched, and the number skipped is shown. Symbolic links are not followed. By default `node_modules` folders and `target` folders next to a `Cargo.toml` or `pom.xml` are skipped and counted; turn off "Skip node_modules and target folders" under Advanced to search them. Notebooks (`.ipynb`) show line numbers of the saved JSON.
 
 Drag and drop works as follows.
 

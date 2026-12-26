@@ -24,6 +24,7 @@ describe("searchOptions helpers", () => {
       modifiedAfterMs: null,
       modifiedBeforeMs: null,
       maxResults: 5000,
+      excludeDependencyDirs: true,
     });
   });
 
