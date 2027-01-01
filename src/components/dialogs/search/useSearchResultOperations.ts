@@ -14,6 +14,7 @@ import { getPathDirectoryName } from "../../../utils/path";
 import type { SearchOperation } from "./SearchOperationDialog";
 import {
   collapseSearchResults,
+  findMissingSearchResults,
   resolveSearchOperationTarget,
 } from "./searchPreviewOperations";
 
@@ -28,6 +29,7 @@ interface UseSearchResultOperationsArgs {
   selectedCount: number;
   getSelectedSearchResults: () => SearchResult[];
   clearSearchSelection: () => void;
+  deselectSearchResults: (removedResults: SearchResult[]) => void;
   removeResultsFromList: (removedResults: SearchResult[]) => void;
   targetPanel: PanelState;
   fs: ReturnType<typeof useFileSystem>;
@@ -39,6 +41,7 @@ export const useSearchResultOperations = ({
   selectedCount,
   getSelectedSearchResults,
   clearSearchSelection,
+  deselectSearchResults,
   removeResultsFromList,
   targetPanel,
   fs,
@@ -79,6 +82,13 @@ export const useSearchResultOperations = ({
     resetSearchOperation();
   };
 
+  // 일부만 처리되고 실패하면 사라진 항목만 빼고, 남은 선택은 다시 시도할 수 있게 둔다
+  const dropProcessedResults = async (results: SearchResult[]) => {
+    const missing = await findMissingSearchResults(results, fs.listDirectory);
+    removeResultsFromList(missing);
+    deselectSearchResults(missing);
+  };
+
   const handleDeleteSearchResults = async () => {
     // 폴더와 그 하위 항목이 함께 선택되면 폴더만 남겨 중복 처리를 막는다
     const selectedResults = collapseSearchResults(getSelectedSearchResults());
@@ -91,14 +101,18 @@ export const useSearchResultOperations = ({
       setIsDeletingSearchResults(true);
       setSearchError(null);
       // permanent=false: 휴지통으로 이동한다. 실패해도 영구 삭제로 대체하지 않는다
-      await fs.deleteFiles(
-        selectedResults.map((result) => result.path),
-        false
-      );
+      const selectedPaths = selectedResults.map((result) => result.path);
+      try {
+        await fs.deleteFiles(selectedPaths, false);
+      } catch (error) {
+        await dropProcessedResults(selectedResults);
+        refreshPanelsForEntryPaths(selectedPaths);
+        throw error;
+      }
 
       removeResultsFromList(selectedResults);
       clearSearchSelection();
-      refreshPanelsForEntryPaths(selectedResults.map((result) => result.path));
+      refreshPanelsForEntryPaths(selectedPaths);
     } catch (error) {
       console.error(error);
       setSearchError(
@@ -138,8 +152,13 @@ export const useSearchResultOperations = ({
         return;
       }
 
-      if (searchOperation === "copy") {
+      // 대상 폴더와 원본이 있던 폴더를 모두 갱신해야 양쪽 패널이 맞는다
+      const affectedDirectories = [
+        resolvedTarget,
+        ...selectedResults.map((result) => getPathDirectoryName(result.path)),
+      ];
 
+      if (searchOperation === "copy") {
         // 공간 부족 경고에서 사용자가 취소하면 작업하지 않는다
         if (!(await confirmTransferSpace(fs, selectedPaths, resolvedTarget, false))) {
           return;
@@ -151,16 +170,18 @@ export const useSearchResultOperations = ({
           return;
         }
 
-        await fs.moveFiles(selectedPaths, resolvedTarget);
+        try {
+          await fs.moveFiles(selectedPaths, resolvedTarget);
+        } catch (error) {
+          await dropProcessedResults(selectedResults);
+          refreshPanelsForDirectories(affectedDirectories);
+          throw error;
+        }
         removeResultsFromList(selectedResults);
         clearSearchSelection();
       }
 
-      // 대상 폴더와 원본이 있던 폴더를 모두 갱신해야 양쪽 패널이 맞는다
-      refreshPanelsForDirectories([
-        resolvedTarget,
-        ...selectedResults.map((result) => getPathDirectoryName(result.path)),
-      ]);
+      refreshPanelsForDirectories(affectedDirectories);
       resetSearchOperation();
     } catch (error) {
       console.error(error);

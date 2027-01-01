@@ -6,6 +6,7 @@ import {
   mockCheckTransferSpace,
   mockCopyFiles,
   mockDeleteFiles,
+  mockListDirectory,
   mockMoveFiles,
   mockRefreshPanelsForDirectories,
   mockRefreshPanelsForEntryPaths,
@@ -239,5 +240,83 @@ describe('SearchPreviewDialogs operations', () => {
       expect(screen.getByText(/conflicting item name/)).toBeInTheDocument();
     });
     expect(mockMoveFiles).not.toHaveBeenCalled();
+  });
+
+  const partialResults = ["a", "b", "c"].map((name) => ({
+    name: `${name}.txt`,
+    path: `/home/user/${name}.txt`,
+    size: 1,
+    is_dir: false,
+  }));
+
+  // a.txt만 처리되고 b.txt에서 실패한 뒤의 폴더 상태
+  const listAfterPartialFailure = () =>
+    mockListDirectory.mockResolvedValue(
+      partialResults.slice(1).map(({ name, path }) => ({ name, path, kind: "file" }))
+    );
+
+  const expectOnlyProcessedResultRemoved = () => {
+    expect(screen.queryByText("/home/user/a.txt")).not.toBeInTheDocument();
+    expect(screen.getByText("/home/user/b.txt")).toBeInTheDocument();
+    expect(screen.getByText("/home/user/c.txt")).toBeInTheDocument();
+  };
+
+  it("drops already trashed results when delete fails partway", async () => {
+    mockDeleteFiles.mockRejectedValueOnce(new Error("delete failed"));
+    listAfterPartialFailure();
+    await renderSearchResults(partialResults, "/home/user/a.txt");
+    fireEvent.click(screen.getByRole("button", { name: "Select All" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Selected" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("delete failed")).toBeInTheDocument();
+    });
+    expectOnlyProcessedResultRemoved();
+    expect(mockListDirectory).toHaveBeenCalledWith("/home/user", true);
+    expect(mockRefreshPanelsForEntryPaths).toHaveBeenCalledWith(
+      partialResults.map((result) => result.path)
+    );
+
+    // 남은 항목만 선택된 채라서 바로 다시 시도할 수 있다
+    fireEvent.click(screen.getByRole("button", { name: "Delete Selected" }));
+    await waitFor(() => {
+      expect(mockDeleteFiles).toHaveBeenLastCalledWith(
+        ["/home/user/b.txt", "/home/user/c.txt"],
+        false
+      );
+    });
+  });
+
+  it("drops already moved results when move fails partway", async () => {
+    mockMoveFiles.mockRejectedValue(new Error("move failed"));
+    listAfterPartialFailure();
+    await renderSearchResults(partialResults, "/home/user/a.txt");
+    fireEvent.click(screen.getByRole("button", { name: "Select All" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move Selected" }));
+    await screen.findByDisplayValue("/target");
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("move failed")).toBeInTheDocument();
+    });
+    expectOnlyProcessedResultRemoved();
+    expect(mockRefreshPanelsForDirectories).toHaveBeenCalledWith([
+      "/target",
+      "/home/user",
+      "/home/user",
+      "/home/user",
+    ]);
+  });
+
+  it("keeps results when their folder cannot be checked after a failure", async () => {
+    mockDeleteFiles.mockRejectedValue(new Error("delete failed"));
+    await renderSearchResults([notesResult], "/home/user/notes.txt");
+    chooseFirstResult();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Selected" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("delete failed")).toBeInTheDocument();
+    });
+    expect(screen.getByText("/home/user/notes.txt")).toBeInTheDocument();
   });
 });

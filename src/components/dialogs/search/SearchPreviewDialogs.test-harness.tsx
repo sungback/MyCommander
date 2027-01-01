@@ -11,6 +11,7 @@ const searchPreviewMocks = vi.hoisted(() => ({
   mockCopyFiles: vi.fn(),
   mockMoveFiles: vi.fn(),
   mockDeleteFiles: vi.fn(),
+  mockListDirectory: vi.fn(),
   mockRefreshPanelsForDirectories: vi.fn(),
   mockRefreshPanelsForEntryPaths: vi.fn(),
 }));
@@ -22,6 +23,7 @@ export const mockCheckTransferSpace = searchPreviewMocks.mockCheckTransferSpace;
 export const mockCopyFiles = searchPreviewMocks.mockCopyFiles;
 export const mockMoveFiles = searchPreviewMocks.mockMoveFiles;
 export const mockDeleteFiles = searchPreviewMocks.mockDeleteFiles;
+export const mockListDirectory = searchPreviewMocks.mockListDirectory;
 export const mockRefreshPanelsForDirectories = searchPreviewMocks.mockRefreshPanelsForDirectories;
 export const mockRefreshPanelsForEntryPaths = searchPreviewMocks.mockRefreshPanelsForEntryPaths;
 
@@ -38,6 +40,7 @@ vi.mock('../../../hooks/useFileSystem', () => ({
     copyFiles: searchPreviewMocks.mockCopyFiles,
     moveFiles: searchPreviewMocks.mockMoveFiles,
     deleteFiles: searchPreviewMocks.mockDeleteFiles,
+    listDirectory: searchPreviewMocks.mockListDirectory,
   }),
   getErrorMessage: (error: unknown, fallback: string) =>
     error instanceof Error ? error.message : typeof error === 'string' ? error : fallback,
@@ -85,6 +88,9 @@ export const registerSearchPreviewDialogsTestLifecycle = () => {
     searchPreviewMocks.mockCopyFiles.mockReset();
     searchPreviewMocks.mockMoveFiles.mockReset();
     searchPreviewMocks.mockDeleteFiles.mockReset();
+    searchPreviewMocks.mockListDirectory.mockReset();
+    // 기본값은 확인 실패: 실제로 사라졌는지 모르는 결과는 목록에 남아야 한다
+    searchPreviewMocks.mockListDirectory.mockRejectedValue(new Error('list failed'));
     searchPreviewMocks.mockRefreshPanelsForDirectories.mockReset();
     searchPreviewMocks.mockRefreshPanelsForEntryPaths.mockReset();
     searchPreviewMocks.mockSearchFiles.mockImplementation(

@@ -52,6 +52,7 @@ export const SearchPreviewDialogs: React.FC = () => {
   const {
     selectedSearchPaths,
     clearSearchSelection,
+    deselectSearchResults,
     selectAllSearchResults,
     toggleSearchResultSelection,
     getSelectedSearchResults,
@@ -77,6 +78,7 @@ export const SearchPreviewDialogs: React.FC = () => {
     selectedCount: selectedSearchPaths.size,
     getSelectedSearchResults,
     clearSearchSelection,
+    deselectSearchResults,
     removeResultsFromList,
     targetPanel,
     fs,

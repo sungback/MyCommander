@@ -1,7 +1,11 @@
 import type { SearchResult } from "../../../hooks/useFileSystem";
 import type { PanelState } from "../../../types/file";
 import { getPanelAccessPath } from "../../../utils/panelPath";
-import { isAbsolutePath, joinPath } from "../../../utils/path";
+import {
+  getPathDirectoryName,
+  isAbsolutePath,
+  joinPath,
+} from "../../../utils/path";
 
 export { getPanelAccessPath };
 
@@ -33,6 +37,36 @@ export const filterRemovedSearchResults = (
           : result.path === selected.path
       )
   );
+
+/**
+ * 삭제·이동이 중간에 실패한 뒤, 원래 폴더에서 실제로 사라진 결과를 고른다.
+ * 폴더를 읽지 못하면 사라졌는지 알 수 없으므로 남겨 둔다.
+ */
+export const findMissingSearchResults = async (
+  results: SearchResult[],
+  listDirectory: (path: string, showHidden: boolean) => Promise<{ name: string }[]>
+) => {
+  const directories = [
+    ...new Set(results.map((result) => getPathDirectoryName(result.path))),
+  ];
+  const namesByDirectory = new Map<string, Set<string>>();
+
+  await Promise.all(
+    directories.map(async (directory) => {
+      try {
+        const entries = await listDirectory(directory, true);
+        namesByDirectory.set(directory, new Set(entries.map((entry) => entry.name)));
+      } catch (error) {
+        console.error(error);
+      }
+    })
+  );
+
+  return results.filter((result) => {
+    const names = namesByDirectory.get(getPathDirectoryName(result.path));
+    return names !== undefined && !names.has(result.name);
+  });
+};
 
 export const resolveSearchOperationTarget = (
   targetInput: string,
