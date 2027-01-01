@@ -402,3 +402,67 @@ fn permanent_delete_requires_the_confirmed_path_count() {
     // 휴지통 이동은 확인 개수 없이 통과한다
     assert!(require_confirmed_path_count(false, None, 2).is_ok());
 }
+
+#[cfg(unix)]
+#[test]
+fn copy_recreates_folder_links_without_copying_their_contents() {
+    use super::super::operations::copy_path_to_destination;
+
+    let dir = create_test_dir("copy_folder_links");
+    fs::create_dir_all(dir.join("outside")).unwrap();
+    fs::write(dir.join("outside/keep"), "keep").unwrap();
+    fs::create_dir_all(dir.join("source")).unwrap();
+    std::os::unix::fs::symlink(dir.join("outside"), dir.join("source/link")).unwrap();
+
+    // 폴더 안의 링크, 덮어쓰기로 다시 복사, 링크 자체를 고른 경우.
+    for overwrite in [false, true] {
+        copy_path_to_destination(&dir.join("source"), &dir.join("nested"), overwrite, None)
+            .unwrap();
+    }
+    copy_path_to_destination(&dir.join("source/link"), &dir.join("single"), false, None).unwrap();
+
+    for link in ["nested/link", "single"] {
+        assert_eq!(fs::read_link(dir.join(link)).unwrap(), dir.join("outside"));
+    }
+    assert_eq!(
+        fs::read_to_string(dir.join("outside/keep")).unwrap(),
+        "keep"
+    );
+    assert_eq!(fs::read_dir(dir.join("nested")).unwrap().count(), 1);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn folder_link_copy_replaces_only_what_overwrite_allows() {
+    use super::super::operations::copy_path_to_destination;
+
+    let dir = create_test_dir("copy_folder_link_overwrite");
+    fs::create_dir_all(dir.join("real")).unwrap();
+    std::os::unix::fs::symlink("real", dir.join("link")).unwrap();
+    fs::write(dir.join("file"), "old").unwrap();
+    fs::create_dir_all(dir.join("folder")).unwrap();
+    fs::write(dir.join("folder/precious"), "precious").unwrap();
+
+    let copy = |to: &str, overwrite: bool| {
+        copy_path_to_destination(&dir.join("link"), &dir.join(to), overwrite, None)
+    };
+
+    // 덮어쓰기가 아니면 기존 항목을 그대로 둔다.
+    assert!(copy("file", false).is_err());
+    assert_eq!(fs::read_to_string(dir.join("file")).unwrap(), "old");
+    // 실제 폴더는 덮어쓰기여도 링크로 바꾸지 않는다.
+    assert!(copy("folder", true).is_err());
+    assert_eq!(
+        fs::read_to_string(dir.join("folder/precious")).unwrap(),
+        "precious"
+    );
+    // 자기 자신 위로는 복사하지 않는다.
+    assert!(copy("link", true).is_err());
+
+    copy("file", true).unwrap();
+    assert_eq!(fs::read_link(dir.join("file")).unwrap(), Path::new("real"));
+    // 임시 링크가 남지 않는다.
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 4);
+    fs::remove_dir_all(dir).unwrap();
+}

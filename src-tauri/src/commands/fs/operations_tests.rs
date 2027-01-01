@@ -253,7 +253,8 @@ fn directory_copy_cleans_new_destination_when_recursive_copy_fails() {
     let target = tmp.join("target").join("source");
     fs::create_dir_all(source.join("real_dir")).unwrap();
     fs::write(source.join("notes.txt"), b"hello").unwrap();
-    std::os::unix::fs::symlink(source.join("real_dir"), source.join("dir_link")).unwrap();
+    // 깨진 링크는 내용을 읽을 수 없어 복사 도중 실패한다.
+    std::os::unix::fs::symlink(tmp.join("nowhere"), source.join("broken_link")).unwrap();
 
     let result = copy_path_to_destination(&source, &target, false, None);
 

@@ -1,10 +1,10 @@
 //! 복사 실행부. 복사 전 검증(동일 경로·자기 자신 안으로 복사 등)과 파일·폴더 복사를 맡는다.
 
 use super::super::path_utils::{normalize_target_path, remove_path};
-use crate::commands::fs::shared::is_operation_cancelled;
+use crate::commands::fs::shared::{entry_identity, is_operation_cancelled};
 use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// 검증을 거친 뒤 파일은 바로, 폴더는 재귀로 복사한다. overwrite=false면 기존 대상을 절대 덮어쓰지 않는다.
@@ -33,6 +33,11 @@ fn copy_path(
     preserve_links: bool,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<(), String> {
+    // 폴더 링크는 내용을 따라가지 않고 링크 자체를 다시 만든다.
+    if is_folder_link(source) {
+        return copy_folder_link(source, destination, overwrite, cancel_flag);
+    }
+
     let source_metadata = fs::metadata(source).map_err(|e| e.to_string())?;
     let source_link_metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
     let source_canonical = source.canonicalize().map_err(|e| e.to_string())?;
@@ -63,7 +68,7 @@ fn copy_path(
         ));
     }
 
-    // 폴더를 가리키는 링크는 아직 지원하지 않으므로 명시적으로 거부한다.
+    // unix가 아니면 폴더 링크를 만들지 않으므로 명시적으로 거부한다.
     if source_link_metadata.file_type().is_symlink() && source_metadata.is_dir() {
         return Err(format!(
             "Copying directory symlinks is not supported yet: {}",
@@ -176,7 +181,7 @@ fn copy_directory_recursive(
             continue;
         }
 
-        // WalkDir은 링크를 따라가지 않는다. 폴더를 가리키는 링크는 파일처럼 복사할 수 없어 중단한다.
+        // WalkDir은 링크를 따라가지 않는다. 파일 링크는 내용을, 폴더 링크는 링크 자체를 복사한다.
         if entry.file_type().is_symlink() {
             #[cfg(unix)]
             if preserve_links {
@@ -186,6 +191,11 @@ fn copy_directory_recursive(
             }
             #[cfg(not(unix))]
             let _ = preserve_links;
+
+            if is_folder_link(entry_path) {
+                copy_folder_link(entry_path, &destination_path, overwrite, cancel_flag)?;
+                continue;
+            }
 
             let metadata = fs::metadata(entry_path).map_err(|e| e.to_string())?;
             if metadata.is_dir() {
@@ -205,6 +215,83 @@ fn copy_directory_recursive(
     }
 
     Ok(())
+}
+
+/// 폴더를 가리키는 심볼릭 링크인지 본다. 링크 생성을 지원하는 unix에서만 true다.
+fn is_folder_link(path: &Path) -> bool {
+    cfg!(unix) && path.is_symlink() && path.is_dir()
+}
+
+/// 원본과 같은 곳을 가리키는 링크를 만든다. 덮어쓰기여도 실제 폴더는 바꾸지 않는다.
+#[cfg(unix)]
+fn copy_folder_link(
+    source: &Path,
+    destination: &Path,
+    overwrite: bool,
+    cancel_flag: Option<&AtomicBool>,
+) -> Result<(), String> {
+    use std::os::unix::fs::symlink;
+
+    if is_operation_cancelled(cancel_flag) {
+        return Err("Operation cancelled.".to_string());
+    }
+    // entry_identity는 링크를 따라가지 않으므로, 같은 곳을 가리키는 다른 링크와는 구분된다.
+    if entry_identity(source).is_some_and(|id| entry_identity(destination) == Some(id)) {
+        return Err(format!(
+            "Source and destination are the same: {}",
+            source.display()
+        ));
+    }
+
+    let target = fs::read_link(source).map_err(|e| e.to_string())?;
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+
+    // symlink는 대상이 있으면 실패하므로 덮어쓰기가 아니면 기존 항목이 보존된다.
+    if !overwrite {
+        return symlink(target, destination).map_err(|error| {
+            if error.kind() == ErrorKind::AlreadyExists {
+                format!("Target path already exists: {}", destination.display())
+            } else {
+                error.to_string()
+            }
+        });
+    }
+
+    if fs::symlink_metadata(destination).is_ok_and(|metadata| metadata.is_dir()) {
+        return Err(format!(
+            "Cannot overwrite a folder with a file or a file with a folder: {}",
+            destination.display()
+        ));
+    }
+
+    // 임시 이름으로 만든 뒤 rename해, 실패해도 기존 대상이 남게 한다.
+    let parent = destination.parent().ok_or_else(|| {
+        format!(
+            "Could not find parent directory for {}",
+            destination.display()
+        )
+    })?;
+    let temporary = temporary_copy_path(parent)?;
+    symlink(target, &temporary).map_err(|e| e.to_string())?;
+    fs::rename(&temporary, destination).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        error.to_string()
+    })
+}
+
+#[cfg(not(unix))]
+fn copy_folder_link(
+    source: &Path,
+    _destination: &Path,
+    _overwrite: bool,
+    _cancel_flag: Option<&AtomicBool>,
+) -> Result<(), String> {
+    Err(format!(
+        "Copying directory symlinks is not supported yet: {}",
+        source.display()
+    ))
 }
 
 /// 덮어쓰기 복사가 대상의 폴더 링크를 지나 링크 너머에 쓰지 않도록 막는다. 이동과 같은 규칙이다.
@@ -263,22 +350,13 @@ pub(crate) fn replace_file_after_check(
     destination: &Path,
     before_replace: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
-    static NEXT_ID: AtomicU64 = AtomicU64::new(0);
-
     let parent = destination.parent().ok_or_else(|| {
         format!(
             "Could not find parent directory for {}",
             destination.display()
         )
     })?;
-    let seed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_nanos();
-    let temporary = parent.join(format!(
-        ".__mycommander_copy_{seed}_{}",
-        NEXT_ID.fetch_add(1, Ordering::Relaxed)
-    ));
+    let temporary = temporary_copy_path(parent)?;
 
     copy_file_without_overwrite(source, &temporary)?;
     let result = before_replace()
@@ -287,6 +365,20 @@ pub(crate) fn replace_file_after_check(
         let _ = fs::remove_file(&temporary);
     }
     result
+}
+
+/// 덮어쓰기 전에 새 항목을 만들어 둘, 같은 폴더의 임시 이름.
+fn temporary_copy_path(parent: &Path) -> Result<PathBuf, String> {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    Ok(parent.join(format!(
+        ".__mycommander_copy_{seed}_{}",
+        NEXT_ID.fetch_add(1, Ordering::Relaxed)
+    )))
 }
 
 fn copy_file_without_overwrite(source: &Path, destination: &Path) -> Result<(), String> {
