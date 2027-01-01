@@ -1,7 +1,7 @@
 //! 복사 실행부. 복사 전 검증(동일 경로·자기 자신 안으로 복사 등)과 파일·폴더 복사를 맡는다.
 
 use super::super::path_utils::{normalize_target_path, remove_path};
-use crate::commands::fs::shared::{entry_identity, is_operation_cancelled};
+use crate::commands::fs::shared::is_operation_cancelled;
 use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -230,6 +230,7 @@ fn copy_folder_link(
     overwrite: bool,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<(), String> {
+    use crate::commands::fs::shared::entry_identity;
     use std::os::unix::fs::symlink;
 
     if is_operation_cancelled(cancel_flag) {
