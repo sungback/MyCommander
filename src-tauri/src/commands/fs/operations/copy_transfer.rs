@@ -383,6 +383,12 @@ fn temporary_copy_path(parent: &Path) -> Result<PathBuf, String> {
 }
 
 fn copy_file_without_overwrite(source: &Path, destination: &Path) -> Result<(), String> {
+    // 빈 파일을 먼저 만들면 clone할 수 없으므로 clone을 가장 먼저 시도한다.
+    #[cfg(target_os = "macos")]
+    if try_clone_file(source, destination)? {
+        return Ok(());
+    }
+
     // create_new로 이름을 먼저 선점해 존재 확인과 생성 사이의 경쟁 없이 기존 파일 덮어쓰기를 막는다.
     OpenOptions::new()
         .write(true)
@@ -400,6 +406,39 @@ fn copy_file_without_overwrite(source: &Path, destination: &Path) -> Result<(), 
     copy_file_with_metadata(source, destination).inspect_err(|_| {
         let _ = fs::remove_file(destination);
     })
+}
+
+/// APFS clone으로 복사한다. 권한·수정 시각·확장 속성이 유지되고, 대상이 있으면 덮어쓰지 않고 실패한다.
+/// clone할 수 없는 경우(다른 볼륨·미지원 파일시스템 등)는 false를 돌려줘 일반 복사로 넘어가게 한다.
+#[cfg(target_os = "macos")]
+fn try_clone_file(source: &Path, destination: &Path) -> Result<bool, String> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    // clonefile은 폴더도 통째로 복제하므로 일반 파일만 맡긴다.
+    if !fs::metadata(source).is_ok_and(|metadata| metadata.is_file()) {
+        return Ok(false);
+    }
+
+    let to_c_path =
+        |path: &Path| CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string());
+    let source_path = to_c_path(source)?;
+    let destination_path = to_c_path(destination)?;
+
+    // SAFETY: 두 포인터는 호출이 끝날 때까지 살아 있는 NUL 종료 문자열이다.
+    // flags 0은 원본 링크를 따라가 내용을 복제한다.
+    let status = unsafe { libc::clonefile(source_path.as_ptr(), destination_path.as_ptr(), 0) };
+    if status == 0 {
+        return Ok(true);
+    }
+
+    if std::io::Error::last_os_error().kind() == ErrorKind::AlreadyExists {
+        return Err(format!(
+            "Target path already exists: {}",
+            destination.display()
+        ));
+    }
+    Ok(false)
 }
 
 #[cfg(test)]
@@ -439,6 +478,100 @@ mod tests {
         assert_eq!(existing_contents.unwrap(), b"existing");
         assert_eq!(source_contents.unwrap(), b"source");
         assert!(!copied);
+    }
+
+    /// 파일 첫 블록의 디스크 위치. clone한 파일은 원본과 같은 블록을 가리킨다.
+    #[cfg(target_os = "macos")]
+    fn physical_offset(path: &Path) -> i64 {
+        use std::os::fd::AsRawFd;
+
+        let file = fs::File::open(path).unwrap();
+        file.sync_all().unwrap();
+        let mut info = libc::log2phys {
+            l2p_flags: 0,
+            l2p_contigbytes: 0,
+            l2p_devoffset: 0,
+        };
+        // SAFETY: 열린 파일 디스크립터와 F_LOG2PHYS가 요구하는 구조체를 넘긴다.
+        let status = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_LOG2PHYS, &mut info) };
+        assert_eq!(status, 0, "{}", std::io::Error::last_os_error());
+        info.l2p_devoffset
+    }
+
+    /// 임시 폴더가 APFS라는 전제의 테스트다(macOS 기본 설정).
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn file_copy_clones_blocks_on_apfs_for_new_and_replaced_targets() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("mycommander_copy_clone_{suffix}"));
+        fs::create_dir(&root).unwrap();
+        let source = root.join("source");
+        let created = root.join("created");
+        let replaced = root.join("replaced");
+        fs::write(&source, vec![7u8; 1 << 20]).unwrap();
+        fs::write(&replaced, b"old").unwrap();
+
+        copy_path_to_destination(&source, &created, false, None).unwrap();
+        copy_path_to_destination(&source, &replaced, true, None).unwrap();
+        let source_offset = physical_offset(&source);
+        let created_offset = physical_offset(&created);
+        let replaced_offset = physical_offset(&replaced);
+        fs::remove_dir_all(root).unwrap();
+
+        assert_eq!(created_offset, source_offset);
+        assert_eq!(replaced_offset, source_offset);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn file_link_copy_keeps_contents_permissions_times_and_xattrs() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        use std::process::Command;
+
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("mycommander_copy_meta_{suffix}"));
+        fs::create_dir(&root).unwrap();
+        let source = root.join("source");
+        let link = root.join("link");
+        let destination = root.join("destination");
+        fs::write(&source, b"source").unwrap();
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o750)).unwrap();
+        let modified = UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        fs::File::options()
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        let written = Command::new("xattr")
+            .args(["-w", "com.mycommander.test", "kept"])
+            .arg(&source)
+            .status()
+            .unwrap();
+        assert!(written.success());
+        symlink(&source, &link).unwrap();
+
+        copy_path_to_destination(&link, &destination, false, None).unwrap();
+        let metadata = fs::symlink_metadata(&destination).unwrap();
+        let contents = fs::read(&destination).unwrap();
+        let attribute = Command::new("xattr")
+            .args(["-p", "com.mycommander.test"])
+            .arg(&destination)
+            .output()
+            .unwrap();
+        fs::remove_dir_all(root).unwrap();
+
+        assert!(metadata.is_file());
+        assert_eq!(contents, b"source");
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o750);
+        assert_eq!(metadata.modified().unwrap(), modified);
+        assert_eq!(attribute.stdout, b"kept\n");
     }
 
     #[test]
